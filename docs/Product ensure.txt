@@ -1,0 +1,150 @@
+This review is absolute gold. Your reviewer is acting exactly like a strict Senior Security Architect and Lead Developer. They have caught the exact edge cases that cause real-world supply chain apps to fail (like partial shipments, tenant data leaks, and confusing UI for customers).
+
+**We are 100% accepting these suggestions.** We are keeping the traceability loop as the core engine and hardening the rules around it.
+
+Here is the final **PRD v1.2 (Implementation-Ready)**. I have integrated all the reviewer's suggestions directly into the document. Copy and paste this into your `.docx` file. This is the document you hand to your coding agent.
+
+***
+
+# ProductEnsure v1.2 - Final PRD & Tech Stack (Implementation Ready)
+
+**Version:** 1.2 (Final MVP)  
+**Target Architecture:** FastAPI, React (PWA), PostgreSQL  
+**Status:** APPROVED FOR IMPLEMENTATION  
+**Document Purpose:** Blueprint for AI Agent / Development Team
+
+---
+
+## 1. Executive Summary
+ProductEnsure is a B2B2C traceability and anti-counterfeit risk platform that helps manufacturers, retailers, and consumers verify product identity and track supply chain movement. It combines cryptographically protected unit-level QR codes, lifecycle tracking, authorized distribution records, and deterministic scan anomaly detection to identify suspicious products. 
+
+## 2. Implementation Clarifications & Security Requirements
+
+Before building, the development agent must enforce the following exact specifications:
+
+### 2.1. Exact QR Token & Signature Format
+- **Structure:** `https://verify.productensure.com/v/{opaque_token}.{signature}`
+- **Opaque Token:** 128-bit cryptographically secure random string (Base62 encoded). Do NOT expose sequential IDs, batch numbers, or company IDs in the QR.
+- **Signature:** HMAC-SHA256 over the token, truncated to 128 bits. 
+- **Key Management:** The signing secret stays strictly on the backend. The signature must include a `key_version` to allow for future key rotation.
+- **Verification Logic:** Backend verifies the signature first, then looks up the token in the database.
+
+### 2.2. Strict Tenant Isolation (Company-Level Security)
+This is a multi-tenant SaaS. The backend must enforce tenant isolation on **every single API endpoint**:
+- Manufacturer A cannot read, write, or query Manufacturer B's products, batches, or shipments.
+- Retailer A cannot see Retailer B's inventory or shipments.
+- Admin can only access platform-wide data through explicitly authorized Admin roles.
+- **Rule:** Every database query must include a `WHERE company_id = {authenticated_user.company_id}` clause, verified via middleware/dependency injection.
+
+### 2.3. Consistent Role & Membership Model
+To handle multi-user brands and prevent data conflicts, we use a split model:
+- `users`: (id, email, password_hash, platform_role, status)
+- `companies`: (id, name, type, gstin, status)
+- `company_members`: (user_id, company_id, company_role) - *Allows a user to belong to multiple companies if needed, and assigns them a role within that specific company.*
+
+### 2.4. Customer Verification Semantics (No Binary Fakes)
+We separate **Authentication (Is the QR valid?)** from **Lifecycle (What happened to it?)**. A SOLD product is still Genuine.
+- **UI Wording:**
+  - ✅ *QR VERIFIED. Registered Product. Lifecycle: SOLD by Authorized Retailer. Risk: Low.*
+  - 🟡 *QR VERIFIED. Registered Product. Warning: Unusual scan activity detected. Please verify with manufacturer.*
+  - 🔴 *INVALID QR. This code does not exist in our database.*
+  - 🛑 *REVOKED. This product has been recalled or invalidated by the manufacturer.*
+- **Rule:** A blurry image or a geo-anomaly must **never** automatically label a product as counterfeit to the customer. It is flagged for Admin review.
+
+### 2.5. Image Quality & OpenCV Rules
+OpenCV is strictly for **Image Quality Assessment**, not physical microtexture authentication.
+- Flow: `Decode QR → Check Image Quality → Result`.
+- If quality is POOR (blurry/too dark), prompt the user: *"Image too blurry. Please hold still and rescan."* Do not proceed to the verification API if the image quality is unusable.
+- Quality score is normalized (0.0 to 1.0). Threshold: `< 0.5` is POOR, `> 0.5` is GOOD.
+
+### 2.6. Shipment & Inventory Rules (MVP Scope)
+- **Atomic Acceptance:** A retailer can accept a shipment only once. Acceptance is full (MVP scope).
+- **Discrepancies:** Retailers can report a discrepancy (e.g., received 48 instead of 50). The system records this, but the MVP will not automatically split shipments. Admin/Manufacturer resolves it manually.
+- **Blocked Actions:** Suspended companies cannot dispatch or receive. A QR unit can only belong to one active shipment.
+
+### 2.7. OTP & Fraud Reporting
+- Fraud reports require Mobile OTP.
+- **Rules:** OTP expires in 5 minutes. Max 3 verification attempts. 60-second cooldown between resends. Rate-limited by phone number and IP.
+- **Privacy:** Reporter phone numbers are encrypted at rest and never exposed to other users or the public.
+
+---
+
+## 3. Database Schema (Final v1.2)
+
+The database must be designed to support the traceability loop with absolute auditability.
+
+**Core Tables:**
+1. `users`: (id, email, password_hash, platform_role, status)
+2. `companies`: (id, name, type, gstin, status)
+3. `company_members`: (user_id, company_id, company_role)
+4. `products`: (id, company_id, sku, name, mrp, description)
+5. `batches`: (id, product_id, batch_number, mfg_date, exp_date, total_units)
+6. `qr_units`: (id, batch_id, token_hash, signature, key_version, current_status, current_holder_id)
+7. `shipments`: (id, manufacturer_id, retailer_id, status, expected_qty, accepted_qty, discrepancy_qty, accepted_at)
+8. `shipment_items`: (shipment_id, qr_unit_id)
+9. `inventory`: (id, retailer_id, qr_unit_id, status) - *Derived from accepted shipments.*
+10. `sales`: (id, retailer_id, qr_unit_id, sold_at) - *Unique constraint: (qr_unit_id) to prevent double sales.*
+11. `scan_events`: (id, qr_unit_id, scanned_by_role, location_region, scan_result, created_at)
+12. `fraud_alerts`: (id, qr_unit_id, alert_type, severity, reason, status, created_at)
+13. `fraud_reports`: (id, qr_unit_id, reporter_phone_hash, description, created_at)
+14. `audit_logs`: (id, actor_user_id, action, entity_type, entity_id, previous_value, new_value, created_at)
+15. `unit_status_events`: (id, qr_unit_id, previous_status, new_status, action, actor_user_id, shipment_id, created_at)
+
+**Critical DB Constraints:**
+- `sales` table MUST have a `UNIQUE(qr_unit_id)` constraint to physically prevent double-selling at the database level.
+- `unit_status_events` MUST be append-only (no updates/deletes allowed at the DB permission level).
+- Must use **Idempotency Keys** on all POST requests (Dispatch, Receive, Sale, QR Generation) to prevent network-retry duplication.
+
+---
+
+## 4. Fraud Detection Rules (Deterministic)
+
+The system must log the reason for every alert. These are **investigation signals**, not automatic counterfeit classifications.
+
+- **Rule 1 (Critical):** Invalid HMAC signature → `INVALID`.
+- **Rule 2 (Critical):** Unit status is `REVOKED` → `REVOKED`.
+- **Rule 3 (High):** SOLD unit scanned 3+ times from different devices within 24 hours → *Generate Fraud Alert (Reason: Multiple Device Scans).*
+- **Rule 4 (Medium):** Scans in two geographically distant regions (e.g., Mumbai and Delhi) within 2 hours of each other. *Note: Location must be permission-based and approximate; do not collect precise customer GPS.* → *Generate Fraud Alert (Reason: Impossible Travel).*
+
+---
+
+## 5. Development Phases (Implementation Sequence)
+
+Do not build this as microservices. Build it as a **Modular Monolith** in FastAPI.
+
+1. **Phase 1 (Foundation):** Docker, PostgreSQL, FastAPI, Next.js, Alembic migrations.
+2. **Phase 2 (Auth & Tenancy):** Login, JWT, role-based access control, strict tenant isolation middleware.
+3. **Phase 3 (Products & Batches):** CRUD operations, batch validation.
+4. **Phase 4 (QR & Crypto):** HMAC-SHA256 generation, opaque tokens, Celery background job for PDF generation.
+5. **Phase 5 (Supply Chain):** Dispatch API, atomic shipment acceptance, discrepancy logging.
+6. **Phase 6 (POS & Sales):** Retailer POS scan, DB-level duplicate sale prevention, SOLD lock.
+7. **Phase 7 (Customer Verification):** Public verify API, expiry/revoked checks, OpenCV image quality assessment.
+8. **Phase 8 (Admin & Alerts):** Fraud alert generation, investigation workflow.
+9. **Phase 9 (Pilot Testing):** Mobile camera testing, QR print testing, security pen-testing, load testing for QR generation.
+
+---
+
+## 6. Final Acceptance Criteria (Must Pass Tests)
+
+### Security & Tenancy
+- [ ] Manufacturer cannot access another manufacturer's data (via API manipulation).
+- [ ] QR signing secrets are never exposed to the frontend.
+- [ ] Suspended companies cannot dispatch or receive.
+- [ ] Customer public verification does not expose private PII.
+
+### Lifecycle & Integrity
+- [ ] Invalid state transitions are rejected by the backend (e.g., cannot sell before receipt).
+- [ ] `unit_status_events` records every single transition.
+- [ ] `sales` table unique constraint prevents double-selling.
+- [ ] Duplicate API requests (idempotency) do not create duplicate shipments or QR units.
+- [ ] A shipment cannot be accepted twice.
+
+### Customer Experience
+- [ ] Blurry image triggers "Please rescan" prompt, not a "Fake" warning.
+- [ ] SOLD products clearly display as Genuine + Sold by Authorized Retailer.
+- [ ] Geo-anomalies trigger Admin alerts, not Customer fake warnings.
+
+---
+
+**End of PRD v1.2.**
+**Next Step:** Generate the API Endpoint Documentation (REST JSON) and Database Migrations based on these exact specifications.

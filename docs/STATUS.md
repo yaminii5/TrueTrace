@@ -1,6 +1,6 @@
 # ProductEnsure — Status Ledger
 
-**Updated:** 2026-12-02
+**Updated:** 2026-12-03
 
 This file records which documents are authoritative, what is resolved or still open, and what was deliberately rejected. Check it before changing any spec.
 
@@ -10,10 +10,10 @@ This file records which documents are authoritative, what is resolved or still o
 
 | Document | Version | Scope |
 |---|---|---|
-| [PRD.md](PRD.md) | v2.1.2 | Product behaviour, UI architecture decision, security, multi-tier custody lifecycle, delegated onboarding, verification, fraud, role modules & screens, acceptance criteria |
-| [database.md](database.md) | v2.1.1 | Complete schema: 27 tables, enums, constraints, privileges, tenant predicates |
-| [api-spec.md](api-spec.md) | v1.1.1 | Every MVP endpoint, error codes |
-| [FRONTEND.md](FRONTEND.md) | v1.0.1 | Two-origin UI architecture (Mobile SSR/PWA + Desktop pure-CSS SPA), `portal.css` design tokens, screen/route map, frontend tests |
+| [PRD.md](PRD.md) | v2.1.3 | Product behaviour, UI architecture decision, security, multi-tier custody lifecycle, delegated onboarding, verification, fraud, role modules & screens, acceptance criteria |
+| [database.md](database.md) | v2.1.2 | Complete schema: 27 tables, enums, constraints, privileges, tenant predicates |
+| [api-spec.md](api-spec.md) | v1.1.2 | Every MVP endpoint, error codes |
+| [FRONTEND.md](FRONTEND.md) | v1.0.2 | Two-origin UI architecture (Mobile SSR/PWA + Desktop pure-CSS SPA), `portal.css` design tokens, screen/route map, frontend tests |
 
 If these disagree, **database.md wins on schema, api-spec.md on HTTP contracts, FRONTEND.md on UI tokens/routes, PRD.md on everything else**, and the disagreement is a bug to fix.
 
@@ -24,18 +24,18 @@ If these disagree, **database.md wins on schema, api-spec.md on HTTP contracts, 
 | PRD v1.2 | `docs/Product ensure.txt` (untracked) |
 | DB Spec v1.1 | chat history only |
 | v1.3 amendment (B1–B7), B8 rev 1, B8 rev 2, v1.3.1 | chat history only |
-| PRD v2.0, v2.0.1, v2.0.2, v2.0.3, v2.1.0, v2.1.1 | superseded by PRD.md v2.1.2 |
-| DB Spec v2.0.2, v2.0.3, v2.1.0 | superseded by database.md v2.1.1 |
-| API v1.0, v1.0.1, v1.0.2, v1.1.0 | superseded by api-spec.md v1.1.1 |
-| FRONTEND v1.0.0 | superseded by FRONTEND.md v1.0.1 |
+| PRD v2.0, v2.0.1, v2.0.2, v2.0.3, v2.1.0, v2.1.1, v2.1.2 | superseded by PRD.md v2.1.3 |
+| DB Spec v2.0.2, v2.0.3, v2.1.0, v2.1.1 | superseded by database.md v2.1.2 |
+| API v1.0, v1.0.1, v1.0.2, v1.1.0, v1.1.1 | superseded by api-spec.md v1.1.2 |
+| FRONTEND v1.0.0, v1.0.1 | superseded by FRONTEND.md v1.0.2 |
 | "ProductEnsure PRD v2.0" (prototype) | `productensure-prd.html` in the prototype portal. Not authoritative where it conflicts with the documents of record |
 
 ## 3. Decisions (resolved and open)
 
 ### D1 — Supply-chain tiers & delegated onboarding (RESOLVED — product)
 - **Previous specs (v2.0.3):** 2 tiers (`Manufacturer → Retailer`), Admin-only company onboarding.
-- **Decision (v2.1.0):** Adopted a **flexible multi-tier custody chain** with **5 ordered B2B company types**: `MANUFACTURER → SUPPLIER → DISTRIBUTOR → DEALER → RETAILER` (`sender.tier_rank < receiver.tier_rank`), unified `shipments` (`brand_company_id`, `sender_company_id`, `receiver_company_id`), unit status `IN_CUSTODY` alongside `AT_RETAILER`, per-holder `inventory`, `partner_brand_links` (multi-brand single-account deduplication + brand-level link suspension vs. Admin global kill-switch), `partner_invites`, and Mobile OTP login/self-onboarding.
-- **Fixes prototype discrepancy:** Prototype `index.html` reversed `Distributor → Dealer → Supplier`; the authoritative order is `Manufacturer → Supplier (C&F) → Distributor → Dealer → Retailer`.
+- **Decision (v2.1.3):** Adopted a **flexible multi-tier custody chain** with **5 ordered B2B company types**: `MANUFACTURER → DISTRIBUTOR → SUPPLIER → DEALER → RETAILER` (`sender.tier_rank < receiver.tier_rank`), unified `shipments` (`brand_company_id`, `sender_company_id`, `receiver_company_id`), unit status `IN_CUSTODY` alongside `AT_RETAILER`, per-holder `inventory`, `partner_brand_links` (multi-brand single-account deduplication + brand-level link suspension/rejection vs. Admin global kill-switch), `partner_invites`, and Mobile OTP login/self-onboarding.
+- **Fixes prototype discrepancy:** Prototype `index.html` listed `Distributor → Dealer → Supplier`; the authoritative order is `Manufacturer → Distributor → Supplier → Dealer → Retailer`.
 
 ### D3 — Product detail fields for the customer page (RESOLVED — product)
 - **Decision (v2.1.0):** Added `categories` table and universal `products` fields (`category_id`, `pack_size`, `consumer_helpline`, `mrp`) plus batch dates (`batch_number`, `mfg_date`, `exp_date`) to public verify responses when the code resolves (`VERIFIED`, `VERIFIED_WARNING`, `EXPIRED`, `REVOKED`), returning `null` for `INVALID`. Pharma-only `Rx` flags/storage fields stay dropped from core schema.
@@ -52,7 +52,7 @@ If these disagree, **database.md wins on schema, api-spec.md on HTTP contracts, 
 
 | Prototype item | Conflict | Required change |
 |---|---|---|
-| `index.html` tier order & pharma framing | Lists `Distributor → Dealer → Supplier`; says "reach the patient" | Reorder cards to `Supplier → Distributor → Dealer → Retailer`; generalize copy beyond pharma |
+| `index.html` tier order & pharma framing | Lists `Distributor → Dealer → Supplier`; says "reach the patient" | Reorder cards to `Distributor → Supplier → Dealer → Retailer`; generalize copy beyond pharma |
 | `verify/counterfeit.html` | Says "COUNTERFEIT SUSPECTED", shows scan-anomaly reasons to the customer | Remove. Anomalies are admin-only; customer sees the 🟡 warning (PRD §5.2) |
 | `verify/invalid.html` | Says the product is "likely COUNTERFEIT" | Use the PRD INVALID wording |
 | `verify/already-sold.html` | Treats SOLD as a warning; shows sale date and city | Remove. SOLD is genuine; never show sale date, city or retailer |
@@ -119,4 +119,4 @@ Every item below was proposed, reviewed and rejected. Reopening one needs a new 
 
 1. **Pre-Phase-1 Restructure PR:** Align Python to `3.12`; `git mv` `backend/app/` → `backend/src/productensure/` and root `docker-compose.yml` → `infra/docker-compose.yml`; remove empty `frontend/tailwind.config.ts`, `docs/design.md`, `docs/workflow.md`, `docs/api-spec.yaml`; add `infra/docker-compose.yml` (Postgres, Redis, MinIO, Nginx + `mkcert`), `backend/pyproject.toml`, and `.github/workflows/`.
 2. **DLT Pre-work:** Start MSG91 sender ID & OTP template DLT registration in parallel (1–2 week lead time).
-3. **Phase 1 (Foundation):** Migration 001 (citext, enums, 27 tables, `pe_migrator` / `pe_app` roles and privileges), `region_centroids` seed, initial categories seed, and multi-tier demo seed. Align prototype portal (`D2`) in parallel.
+3. **Phase 1 (Foundation):** Migration 001 (citext, enums, 27 tables, `pe_migrator` / `pe_app` roles and privileges), `region_centroids` seed, initial categories seed, and multi-tier demo seed (`Manufacturer`, `Distributor`, `Supplier`, `Dealer`, `Retailer`). Align prototype portal (`D2`) in parallel.

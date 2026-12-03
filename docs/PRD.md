@@ -1,30 +1,30 @@
-# ProductEnsure — Product Requirements Document v2.1.2
+# ProductEnsure — Product Requirements Document v2.1.3
 
 | | |
 |---|---|
 | **Status** | Final. Single source of truth for product behaviour. |
-| **Date** | 2026-12-02 |
-| **Supersedes** | PRD v1.2, DB Spec v1.1, v1.3 amendment (B1–B7), B8 rev 1 and rev 2, v1.3.1, PRD v2.0–v2.1.1 |
-| **Companion documents** | [database.md](database.md) v2.1.1 (complete schema), [api-spec.md](api-spec.md) v1.1.1, [FRONTEND.md](FRONTEND.md) v1.0.1, [STATUS.md](STATUS.md) (ledger) |
+| **Date** | 2026-12-03 |
+| **Supersedes** | PRD v1.2, DB Spec v1.1, v1.3 amendment (B1–B7), B8 rev 1 and rev 2, v1.3.1, PRD v2.0–v2.1.2 |
+| **Companion documents** | [database.md](database.md) v2.1.2 (complete schema), [api-spec.md](api-spec.md) v1.1.2, [FRONTEND.md](FRONTEND.md) v1.0.2, [STATUS.md](STATUS.md) (ledger) |
 | **Stack** | Python 3.12, FastAPI, React 18 + TypeScript + Vite (pure CSS), PostgreSQL 15+, SQLAlchemy 2.x, Alembic, Celery, Redis, ReportLab + `segno`, MinIO/S3/R2, MSG91, GeoLite2. Modular monolith. |
 | **Audience** | Coding agent and development team |
 
-> Not to be confused with the separate "ProductEnsure PRD v2.0" (`productensure-prd.html`) bundled with the static prototype portal. Where the prototype conflicts with this document (e.g., reversed Supplier/Distributor tier order, `counterfeit`/`already-sold` customer warnings, manual `stock-update`, browser fingerprinting, or blockchain), this specification is authoritative. See [STATUS.md](STATUS.md).
+> Not to be confused with the separate "ProductEnsure PRD v2.0" (`productensure-prd.html`) bundled with the static prototype portal. Where the prototype conflicts with this document (e.g., reversed Dealer/Supplier tier order, `counterfeit`/`already-sold` customer warnings, manual `stock-update`, browser fingerprinting, or blockchain), this specification is authoritative. See [STATUS.md](STATUS.md).
 
 ---
 
 ## 1. Executive Summary
 
-ProductEnsure is a B2B2C traceability and anti-counterfeit risk platform. Each manufactured unit carries a cryptographically signed QR code. The platform tracks each unit across a **flexible multi-tier custody chain** from manufacturer through regional suppliers, distributors, and dealers to retailers and end-customer sale. Customers can verify a product without logging in, and scan anomalies raise investigation signals for analysts.
+ProductEnsure is a B2B2C traceability and anti-counterfeit risk platform. Each manufactured unit carries a cryptographically signed QR code. The platform tracks each unit across a **flexible multi-tier custody chain** from manufacturer through distributors, suppliers, and dealers to retailers and end-customer sale. Customers can verify a product without logging in, and scan anomalies raise investigation signals for analysts.
 
 **Supply chain model (flexible custody chain):**
 - Five B2B company tiers, strictly ordered downstream:
   1. `MANUFACTURER` (Brand / Factory)
-  2. `SUPPLIER` (Regional Hub / C&F Agent / Super-Stockist)
-  3. `DISTRIBUTOR` (City / District Stockist)
+  2. `DISTRIBUTOR` (Regional / City Stockist)
+  3. `SUPPLIER` (Sub-Stockist / Local Bulk Supplier)
   4. `DEALER` (Sub-Dealer / Local Wholesaler)
   5. `RETAILER` (Final Shop / POS)
-- **Flexible hops:** A shipment can move from any higher-ranked tier to any lower-ranked authorized tier (`sender.tier_rank < receiver.tier_rank`). Both full 5-hop flows (e.g., `Manufacturer → Supplier → Distributor → Dealer → Retailer`) and direct flows (`Manufacturer → Retailer`) run on the exact same custody engine.
+- **Flexible hops:** A shipment can move from any higher-ranked tier to any lower-ranked authorized tier (`sender.tier_rank < receiver.tier_rank`). Both full 5-hop flows (e.g., `Manufacturer → Distributor → Supplier → Dealer → Retailer`) and direct flows (`Manufacturer → Distributor → Retailer` or `Manufacturer → Retailer`) run on the exact same custody engine.
 - **Multi-brand retailers & partners:** One shop or wholesaler holds **one** company account across multiple brands via explicit brand authorization links (`partner_brand_links`).
 
 **Core principles**
@@ -44,7 +44,7 @@ ProductEnsure is a B2B2C traceability and anti-counterfeit risk platform. Each m
 |---|---|
 | Eliminate QR forgery & enumeration | Unguessable 128-bit tokens + HMAC-SHA256; 0 forged codes verify as genuine |
 | Prevent double-selling at POS | DB-level `UNIQUE(qr_unit_id)` on `sales` + row-locked `AT_RETAILER → SOLD` |
-| End-to-end multi-tier custody | 100% unit accountability across `MANUFACTURER → SUPPLIER → DISTRIBUTOR → DEALER → RETAILER` |
+| End-to-end multi-tier custody | 100% unit accountability across `MANUFACTURER → DISTRIBUTOR → SUPPLIER → DEALER → RETAILER` |
 | Scalable zero-bottleneck onboarding | Delegated partner invites + Mobile OTP self-onboarding; GSTIN/phone deduplication |
 | Fast, zero-friction customer verify | `< 1.5s` mobile page load in bare browser with JS off; zero login required |
 
@@ -55,7 +55,7 @@ ProductEnsure serves **both mobile and web users** via **two distinct web applic
 | Audience | UI | Origin | Purpose & Behaviour |
 |---|---|---|---|
 | **Customers** (consumers scanning a QR) | **Mobile-first web page + installable PWA** | `https://verify.productensure.com` | Server-rendered HTML at `GET /v/{kv}.{token}.{sig}` (works with **JS off**) + optional PWA scanner at `/app/` (camera decode + client-only image quality check). |
-| **B2B Users** (Admin, Manufacturer, Supplier, Distributor, Dealer, Retailer) | **Desktop-first responsive web SPA** | `https://app.productensure.com` | React 18 + TypeScript + Vite dashboard built for desktop operations (tables, bulk dispatch, Stock 360°, alert queue) and **responsive on mobile browsers** for Retailer POS `scan-sale` and shipment acceptance. |
+| **B2B Users** (Admin, Manufacturer, Distributor, Supplier, Dealer, Retailer) | **Desktop-first responsive web SPA** | `https://app.productensure.com` | React 18 + TypeScript + Vite dashboard built for desktop operations (tables, bulk dispatch, Stock 360°, alert queue) and **responsive on mobile browsers** for Retailer POS `scan-sale` and shipment acceptance. |
 
 **Why two origins:**
 - `verify.productensure.com` shares one origin across the verify page (`/v/...`), the PWA (`/app/`), and public APIs (`/api/v1/scan-events`, `/api/v1/verify`, `/api/v1/fraud-reports/*`), ensuring the `pe_device` cookie (`SameSite=Lax`) works seamlessly under a strict `default-src 'self'` CSP with self-hosted fonts and zero third-party scripts.
@@ -85,10 +85,10 @@ ProductEnsure serves **both mobile and web users** via **two distinct web applic
 
 | Document | Scope | Status |
 |---|---|---|
-| [PRD.md](PRD.md) | Product behaviour, security, lifecycle, UI decision, role modules, acceptance criteria | Authoritative (`v2.1.2`) |
-| [database.md](database.md) | Complete PostgreSQL schema (27 tables, enums, constraints, predicates, privileges) | Authoritative (`v2.1.1`) |
-| [api-spec.md](api-spec.md) | Complete REST/JSON HTTP contracts, schemas, error codes | Authoritative (`v1.1.1`) |
-| [FRONTEND.md](FRONTEND.md) | Two-origin UI architecture, `portal.css` design tokens, PWA/verify & B2B screen specs | Authoritative (`v1.0.1`) |
+| [PRD.md](PRD.md) | Product behaviour, security, lifecycle, UI decision, role modules, acceptance criteria | Authoritative (`v2.1.3`) |
+| [database.md](database.md) | Complete PostgreSQL schema (27 tables, enums, constraints, predicates, privileges) | Authoritative (`v2.1.2`) |
+| [api-spec.md](api-spec.md) | Complete REST/JSON HTTP contracts, schemas, error codes | Authoritative (`v1.1.2`) |
+| [FRONTEND.md](FRONTEND.md) | Two-origin UI architecture, `portal.css` design tokens, PWA/verify & B2B screen specs | Authoritative (`v1.0.2`) |
 | [STATUS.md](STATUS.md) | Decisions ledger, prototype remediation checklist (`D2`), deferred & rejected items | Authoritative |
 | `SECURITY.md`, `docs/adr/` | Threat model, key-compromise runbooks, ADRs | Planned |
 | `docs/api-spec.yaml` | OpenAPI spec generated from FastAPI at build time (never hand-maintained) | Planned |
@@ -139,7 +139,7 @@ https://verify.productensure.com/v/{kv}.{token}.{sig}
 - Platform-wide access goes only through the admin router (§2.4).
 - **Cross-tenant partner visibility:**
   - Members of an ACTIVE manufacturer see only partners linked to their brand (`partner_brand_links.brand_company_id = active_company`), plus shipment summaries/units belonging to their own brand (`qr_units.company_id = active_company`).
-  - Members of an ACTIVE intermediary (`SUPPLIER`, `DISTRIBUTOR`, `DEALER`) can search ACTIVE downstream partners that share an `ACTIVE` `partner_brand_links` row with the brand being dispatched (`id`, `name`, `type`, `city`, `state` only), and never see upstream inventories or other brands' shipments.
+  - Members of an ACTIVE intermediary (`DISTRIBUTOR`, `SUPPLIER`, `DEALER`) can search ACTIVE downstream partners that share an `ACTIVE` `partner_brand_links` row with the brand being dispatched (`id`, `name`, `type`, `city`, `state` only), and never see upstream inventories or other brands' shipments.
   - `categories` is shared reference data (readable by any authenticated user; writable only by Admin).
 - PostgreSQL row-level security is a post-MVP hardening step.
 
@@ -196,10 +196,10 @@ Admin **writes** require a `reason`. Admin **reads** are audited automatically, 
 - Every admin action is recorded in `audit_logs` with `company_id` set (when applicable).
 
 **Delegated onboarding hierarchy & deduplication**
-- **Admin → Manufacturers & internal staff:** Platform Ops creates client `MANUFACTURER` companies (and invites their first `COMPANY_ADMIN`). `SUPER_ADMIN` manages internal platform staff (`platform_role`). Admins do not manually onboard downstream distributors, dealers, or retailers in normal operations.
-- **Manufacturer → Suppliers & Distributors:** `COMPANY_ADMIN` / `MANAGER` of a Manufacturer adds or invites `SUPPLIER` and `DISTRIBUTOR` partners directly (`partner_brand_links` starts `ACTIVE`), and approves, rejects, or suspends downstream `DEALER` and `RETAILER` links.
-- **Distributor → Dealers:** `COMPANY_ADMIN` / `MANAGER` of an ACTIVE Distributor submits a local `DEALER` (business name, `gstin`, `city`, `state`, owner phone/email) for a brand on which the Distributor holds an `ACTIVE` link. The brand link starts `PENDING_APPROVAL` until the Brand Manufacturer approves (`ACTIVE`) or rejects (`REJECTED`) it.
-- **Upstream → Retailers (self-onboarding invite link):** `COMPANY_ADMIN` / `MANAGER` of an ACTIVE `DEALER`, `DISTRIBUTOR`, or `MANUFACTURER` generates a single-use or bounded-use `partner_invites` link (`target_type = RETAILER`) for its brand. The shopkeeper verifies their phone via OTP (`POST /onboarding/otp` → `POST /onboarding/retailer`), submits shop name, optional `gstin`, `city`, and `state`, and receives an `ACTIVE` link to that brand immediately. *(Shop KYC photo upload is deferred to Phase 2.)*
+- **Admin → Manufacturers & internal staff:** Platform Ops creates client `MANUFACTURER` companies (and invites their first `COMPANY_ADMIN`). `SUPER_ADMIN` manages internal platform staff (`platform_role`). Admins do not manually onboard downstream distributors, suppliers, dealers, or retailers in normal operations.
+- **Manufacturer → Distributors (and direct Suppliers):** `COMPANY_ADMIN` / `MANAGER` of a Manufacturer adds or invites `DISTRIBUTOR` (and direct `SUPPLIER`) partners directly (`partner_brand_links` starts `ACTIVE`), and approves, rejects, or suspends downstream `SUPPLIER`, `DEALER`, and `RETAILER` links.
+- **Distributor / Supplier → Downstream Suppliers & Dealers:** `COMPANY_ADMIN` / `MANAGER` of an ACTIVE `DISTRIBUTOR` submits `SUPPLIER` or `DEALER` partners (and an ACTIVE `SUPPLIER` submits `DEALER` partners) with business name, `gstin`, `city`, `state`, and owner phone/email for a brand on which it holds an `ACTIVE` link (`sender.tier_rank < target_type.tier_rank`). The brand link starts `PENDING_APPROVAL` until the Brand Manufacturer approves (`ACTIVE`) or rejects (`REJECTED`) it.
+- **Upstream → Retailers (self-onboarding invite link):** `COMPANY_ADMIN` / `MANAGER` of an ACTIVE `DEALER`, `SUPPLIER`, `DISTRIBUTOR`, or `MANUFACTURER` generates a single-use or bounded-use `partner_invites` link (`target_type = RETAILER`) for its brand. The shopkeeper verifies their phone via OTP (`POST /onboarding/otp` → `POST /onboarding/retailer`), submits shop name, optional `gstin`, `city`, and `state`, and receives an `ACTIVE` link to that brand immediately. *(Shop KYC photo upload is deferred to Phase 2.)*
 - **OTP-based `INVITED` user activation:** On the first successful `POST /auth/otp/verify` for a user with `status = INVITED`, the backend transitions `users.status` to `ACTIVE`, writes an `audit_logs` row (`action = USER_ACTIVATED_VIA_OTP`), and issues tokens. Subsequent OTP logins for `ACTIVE` users simply issue tokens; `SUSPENDED` users are rejected (`403 USER_SUSPENDED`).
 - **Multi-brand deduplication (One Account per Business):** Before creating a new partner `companies` row (or retailer `users` row), onboarding matches by normalized `gstin` (when present) or verified `phone`/`email`. If the partner company already exists on the platform, it is **reused** and a new `partner_brand_links` row is added for the inviting brand—never creating duplicate companies or multiple logins for one shop.
 - **Same-company team invites & passwords:** Company admins invite members into their own company. Inviting someone who has no account creates an `INVITED` user with no password. Invite tokens last 7 days, reset tokens 1 hour. Each works once. Only token hashes are stored. Responses to "add member", "forgot password", and `/auth/otp/request` never reveal whether an email/phone exists.
@@ -239,7 +239,7 @@ The complete schema (27 tables, every column, every constraint, enums, privilege
 | GENERATE | — | MANUFACTURED |
 | DISPATCH | MANUFACTURED (brand) or IN_CUSTODY (intermediary) | IN_TRANSIT |
 | CANCEL_DISPATCH | IN_TRANSIT | MANUFACTURED (brand) or IN_CUSTODY (intermediary) |
-| ACCEPT | IN_TRANSIT | IN_CUSTODY (Supplier/Distributor/Dealer) or AT_RETAILER (Retailer) |
+| ACCEPT | IN_TRANSIT | IN_CUSTODY (Distributor/Supplier/Dealer) or AT_RETAILER (Retailer) |
 | MARK_MISSING (on acceptance, system) | IN_TRANSIT | MISSING |
 | RESOLVE_FOUND (admin) | MISSING | IN_CUSTODY or AT_RETAILER (at shipment receiver) |
 | RESOLVE_LOST (brand manufacturer or admin) | MISSING | REVOKED (reason `LOST`) |
@@ -252,10 +252,10 @@ A **batch revocation** is one row update on `batches` plus an `audit_logs` entry
 
 ## 4. Supply Chain Rules
 
-**Tier ranking (strict downstream DAG):** `MANUFACTURER (1) < SUPPLIER (2) < DISTRIBUTOR (3) < DEALER (4) < RETAILER (5)`.
+**Tier ranking (strict downstream DAG):** `MANUFACTURER (1) < DISTRIBUTOR (2) < SUPPLIER (3) < DEALER (4) < RETAILER (5)`.
 
 ### 4.1 Dispatch
-- **Who:** any ACTIVE `MANUFACTURER`, `SUPPLIER`, `DISTRIBUTOR`, or `DEALER` (never `RETAILER`).
+- **Who:** any ACTIVE `MANUFACTURER`, `DISTRIBUTOR`, `SUPPLIER`, or `DEALER` (never `RETAILER`).
 - **Input:** Dispatch supports **unit-level** (`qr_codes[]`, ≤ 5,000) and **batch-level** (`batch_id` + `count`, ≤ 5,000) selection for `receiver_company_id`. Batch-level resolves atomically to the oldest available units (`created_at ASC, id ASC`) held by the sender in `MANUFACTURED` (brand) or `IN_CUSTODY` (intermediary) status.
 - **Preconditions** (under row lock):
   - Sender is `ACTIVE`; receiver is `ACTIVE`.
@@ -268,11 +268,11 @@ A **batch revocation** is one row update on `batches` plus an `audit_logs` entry
 - **Effect:** `shipments` row created (`brand_company_id`, `sender_company_id`, `receiver_company_id`); units → `IN_TRANSIT`, `current_shipment_id` set, items `PENDING`. If `sender` is an intermediary, its `inventory` row for each dispatched unit becomes `INACTIVE` plus a `DISPATCHED` `inventory_events` row.
 
 ### 4.2 Acceptance (once, atomic)
-- **Who:** the shipment's `receiver_company_id` (`SUPPLIER`, `DISTRIBUTOR`, `DEALER`, or `RETAILER`). **Input:** scanned QR codes (at most 5,000) and `confirm_missing`.
+- **Who:** the shipment's `receiver_company_id` (`DISTRIBUTOR`, `SUPPLIER`, `DEALER`, or `RETAILER`). **Input:** scanned QR codes (at most 5,000) and `confirm_missing`.
 - **Locking:** shipment row first, then its units in `id` order.
 - **Preconditions:** shipment `DISPATCHED`; `receiver_company_id` is the active company; receiver `ACTIVE`; receiver's `partner_brand_links` row with `shipments.brand_company_id` is `ACTIVE`. A second acceptance → 409.
 - **Confirmation:** if any unit in the shipment is unscanned and `confirm_missing` isn't `true` → 422 `MISSING_NOT_CONFIRMED`, nothing written.
-- **Scanned and in the shipment:** item `ACCEPTED`; unit → `AT_RETAILER` (if receiver is `RETAILER`) or `IN_CUSTODY` (if `SUPPLIER` / `DISTRIBUTOR` / `DEALER`), `current_holder_id` = receiver, `current_shipment_id` cleared; receiver's `inventory` row created/updated as `ACTIVE` plus a `RECEIVED` `inventory_events` row. Units in a revoked batch are still accepted; they can never be dispatched onward or sold.
+- **Scanned and in the shipment:** item `ACCEPTED`; unit → `AT_RETAILER` (if receiver is `RETAILER`) or `IN_CUSTODY` (if `DISTRIBUTOR` / `SUPPLIER` / `DEALER`), `current_holder_id` = receiver, `current_shipment_id` cleared; receiver's `inventory` row created/updated as `ACTIVE` plus a `RECEIVED` `inventory_events` row. Units in a revoked batch are still accepted; they can never be dispatched onward or sold.
 - **In the shipment, not scanned:** item `MISSING`; unit `MISSING`, `current_shipment_id` cleared.
 - **Scanned, not in the shipment:** a `shipment_scan_rejections` row; the unit is unchanged and never added to inventory.
 - The same code scanned twice in one acceptance counts once.
@@ -447,7 +447,7 @@ Rules read only rows with `counted = true` **and** a `device_id_hash` not in `de
 - Resolving requires a `disposition` and a `resolution_reason`.
 - `ATTACK_MANUFACTURED` requires the analyst to name the devices to block; each must appear in the alert's scans. They're added to `device_blocklist`, which removes them from all rule calculations, past and future.
 - `FALSE_POSITIVE` and `ATTACK_MANUFACTURED` stop the alert causing the 🟡 warning.
-- Manufacturers see their own alerts read-only (without internal reason or disposition), plus read-only **Stock 360°** tier distribution counts (`manufactured`, `in_transit`, `at_supplier`, `at_distributor`, `at_dealer`, `at_retailer`, `sold`, `missing`, `revoked`) for their own brand. Intermediaries and retailers never see fraud alerts or scan events.
+- Manufacturers see their own alerts read-only (without internal reason or disposition), plus read-only **Stock 360°** tier distribution counts (`manufactured`, `in_transit`, `at_distributor`, `at_supplier`, `at_dealer`, `at_retailer`, `sold`, `missing`, `revoked`) for their own brand. Intermediaries and retailers never see fraud alerts or scan events.
 
 ### 6.4 Known limits (accepted for the MVP)
 - **Mobile prefix rotation:** one phone may appear on several prefixes → possible false MULTI_DEVICE. Device diversity is the main condition.
@@ -488,11 +488,11 @@ Rules read only rows with `counted = true` **and** a `device_id_hash` not in `de
 ## 9. Development Phases
 
 0. **Pre-Phase-1 Restructure:** Align local `.venv` and Docker to Python `3.12`; `git mv` empty `backend/app/` → `backend/src/productensure/` and root `docker-compose.yml` → `infra/docker-compose.yml`; delete empty `frontend/tailwind.config.ts`, `docs/design.md`, `docs/workflow.md`, `docs/api-spec.yaml`; configure Nginx + `mkcert` HTTPS (`verify.localhost`, `app.localhost`, `api.localhost`) and MinIO.
-1. **Foundation:** Docker (`postgres`, `redis`, `minio`, `nginx`, `backend`, `frontend`, `worker`), PostgreSQL, FastAPI, React pure-CSS SPA/PWA, Celery. Migration 001 (citext, enums, all 27 tables). Roles `pe_migrator` and `pe_app` with their privileges. Seed region centroids, initial categories, and demo data (1 admin, 1 manufacturer with category/product/batch, 1 supplier, 1 distributor, 1 dealer, 1 retailer).
+1. **Foundation:** Docker (`postgres`, `redis`, `minio`, `nginx`, `backend`, `frontend`, `worker`), PostgreSQL, FastAPI, React pure-CSS SPA/PWA, Celery. Migration 001 (citext, enums, all 27 tables). Roles `pe_migrator` and `pe_app` with their privileges. Seed region centroids, initial categories, and demo data (1 admin, 1 manufacturer with category/product/batch, 1 distributor, 1 supplier, 1 dealer, 1 retailer).
 2. **Auth, tenancy, and delegated onboarding:** Argon2id password login, Mobile OTP login (`INVITED` → `ACTIVE` on first OTP verify), login ticket, select-company, refresh cookie and families, team & partner invites, password reset, login throttling, `get_current_user`, `TenantContext` repositories, `mypy --strict` in CI, the tenant route test, the admin router and platform-role matrix, `partner_brand_links` deduplication, terminal `REJECTED` handling & brand-level kill-switch.
 3. **Categories, products, and batches:** Admin category CRUD, manufacturer product CRUD (with `category_id`, `pack_size`, `consumer_helpline`), composite foreign keys, check constraints, batch revocation.
 4. **QR and crypto:** key ring from config, signing and verification, reservation, ReportLab + `segno` Celery PDF job with configurable `label_format`, MinIO/S3/R2 storage with signed URLs, PDF retention.
-5. **Multi-tier supply chain:** partner directory, flexible custody dispatch (`sender.tier_rank < receiver.tier_rank`, single-brand shipment invariant, unit-level & batch+count selection), `GET /inventory` + `GET /inventory/summary`, atomic acceptance across Supplier/Distributor/Dealer/Retailer with rejections and alerts, `IN_CUSTODY` / `AT_RETAILER` inventory lifecycle, `MISSING`, cancel, resolve-missing, manufacturer Stock 360°.
+5. **Multi-tier supply chain:** partner directory, flexible custody dispatch (`sender.tier_rank < receiver.tier_rank`, single-brand shipment invariant, unit-level & batch+count selection), `GET /inventory` + `GET /inventory/summary`, atomic acceptance across Distributor/Supplier/Dealer/Retailer with rejections and alerts, `IN_CUSTODY` / `AT_RETAILER` inventory lifecycle, `MISSING`, cancel, resolve-missing, manufacturer Stock 360°.
 6. **POS and sales:** retailer-only locked sale (enforcing active `partner_brand_links`); unique violation → 409.
 7. **Customer verification:** the verify page (CSP, self-hosted fonts, safe public product/batch metadata), device cookie, nonce, beacon, in-app verify, classification, rate limits, wording, image quality, OTP and fraud reports.
 8. **Fraud and admin:** alert rules, one open alert per unit and type, investigation workflow, dispositions, blocklist, manufacturer read views.
@@ -628,9 +628,9 @@ Full design tokens (`portal.css`), responsive breakpoints, and component/route m
 | Role | Origin & Surface | Core Responsibilities | Visibility Boundary |
 |---|---|---|---|
 | **Admin** (`SUPER_ADMIN`, `PLATFORM_OPS`, `FRAUD_ANALYST`, `SUPPORT`) | `app.productensure.com` (Desktop SPA) | Create/manage product `categories`; onboard/suspend/reactivate `companies` (global kill-switch); manage internal staff (`SUPER_ADMIN`); resolve `MISSING` units (`FOUND`/`LOST`); investigate & resolve `fraud_alerts`, `device_blocklist`, and customer `fraud_reports`; inspect `audit_logs` | Cross-tenant via `/api/v1/admin/*` only; writes require `reason` |
-| **Manufacturer** (`MANUFACTURER`) | `app.productensure.com` (Desktop SPA) | Manage `products` & `batches`; reserve/generate/download QR label PDFs & revoke batches/units; onboard/approve/suspend own `partner_brand_links`; view **Stock 360°** across tiers; dispatch factory shipments; view read-only brand `fraud_alerts` & `scan_events` | Own brand only (`company_id = active_company`); never sees competitors or raw fraud-report phones |
-| **Supplier** (`SUPPLIER`) | `app.productensure.com` (Desktop SPA) | Regional C&F / Super-Stockist: accept incoming shipments from Manufacturers (`IN_CUSTODY`), monitor held `inventory`, dispatch downstream to Distributors/Dealers/Retailers | Own shipments & held inventory only; never sees other brands' shipments or fraud analytics |
-| **Distributor** (`DISTRIBUTOR`) | `app.productensure.com` (Desktop SPA) | City stockist: accept incoming shipments, submit local `DEALER` partners (`PENDING_APPROVAL` for Brand approval), issue Retailer invite links, dispatch to Dealers/Retailers | Own shipments, held inventory & own invited/linked downstream partners only |
+| **Manufacturer** (`MANUFACTURER`) | `app.productensure.com` (Desktop SPA) | Manage `products` & `batches`; reserve/generate/download QR label PDFs & revoke batches/units; onboard/approve/reject/suspend own `partner_brand_links`; view **Stock 360°** across tiers; dispatch factory shipments; view read-only brand `fraud_alerts` & `scan_events` | Own brand only (`company_id = active_company`); never sees competitors or raw fraud-report phones |
+| **Distributor** (`DISTRIBUTOR`) | `app.productensure.com` (Desktop SPA) | Regional/city stockist: accept incoming shipments (`IN_CUSTODY`), submit local `SUPPLIER` / `DEALER` partners (`PENDING_APPROVAL` for Brand approval), issue Retailer invite links, dispatch to Suppliers/Dealers/Retailers | Own shipments, held inventory & own invited/linked downstream partners only |
+| **Supplier** (`SUPPLIER`) | `app.productensure.com` (Desktop SPA) | Sub-stockist / bulk supplier: accept incoming shipments from Manufacturers/Distributors (`IN_CUSTODY`), submit local `DEALER` partners (`PENDING_APPROVAL`), issue Retailer invite links, monitor held `inventory`, dispatch downstream to Dealers/Retailers | Own shipments & held inventory only; never sees other brands' shipments or fraud analytics |
 | **Dealer** (`DEALER`) | `app.productensure.com` (Desktop SPA + Mobile browser) | Sub-dealer / local wholesaler: accept incoming shipments, generate Retailer WhatsApp/referral invite links (`partner_invites`), dispatch small lots to Retailers | Own shipments, held inventory & linked Retailers for dispatched brand only |
 | **Retailer** (`RETAILER`) | `app.productensure.com` (Responsive SPA — mobile-usable) | Self-onboard once via invite link + Mobile OTP across multiple brands; accept incoming deliveries; hold shelf `inventory`; scan QR at billing (`POST /sales`) to lock unit `SOLD` | Own incoming shipments, shelf inventory & sales only; never sees upstream stock or alerts |
 | **Customer** (No login) | `verify.productensure.com` (Mobile HTML + `/app/` PWA) | Scan product QR via native camera (`/v/...`) or PWA scanner (`/app/`) to view authentic/warning/expired/revoked/invalid status + safe label metadata; report suspicious products via Mobile OTP | Zero auth; zero seller/city/sale-date or fraud-signal exposure |
@@ -643,6 +643,6 @@ Full design tokens (`portal.css`), responsive breakpoints, and component/route m
 | `SCR-ONB-01` | Public (`app.`) | Retailer Self-Onboarding | Invite-link landing (`/onboarding?invite=...`); phone OTP verification (`/onboarding/otp`) + Shop Name, optional GSTIN, City, State (`/onboarding/retailer`) |
 | `SCR-ADM-01..06` | Admin (`app.`) | Dashboard, Categories, Companies, Staff, Fraud Alerts/Reports, Audit Logs | KPIs, category CRUD, company creation & global suspend/reactivate, `SUPER_ADMIN` staff matrix, alert investigation (`INVESTIGATING`/`RESOLVED` + device blocklist), customer fraud reports queue, audit log viewer |
 | `SCR-MFG-01..06` | Manufacturer (`app.`) | Dashboard, Products & Batches, QR Jobs, Partners & Approvals, Stock 360° & Shipments, Fraud Alerts | Product/batch forms, batch revocation, QR job reservation (`label_format` selector) & 5-min PDF download + `confirm-printed` warning, `partner_brand_links` add/approve/reject/brand-suspend + invite generator, Stock 360° tier distribution bar/table (`GET /stock-360`), dispatch & read-only alert/scan-event views |
-| `SCR-CUST-01..04` | Supplier / Distributor / Dealer (`app.`) | Dashboard, Incoming Receipt (`stock-receipt`), Held Inventory, Outgoing Dispatch & Partner Invites | Shared tier-scoped custody views: offline-buffered QR scan acceptance with `confirm_missing` & rejection summary, grouped inventory (`GET /inventory/summary`) & unit inventory (`GET /inventory`), downstream partner selector + batch/unit dispatch (`POST /shipments`), Distributor dealer-add (`POST /partners`) & Dealer/Distributor invite links (`POST /partner-invites`) |
+| `SCR-CUST-01..04` | Distributor / Supplier / Dealer (`app.`) | Dashboard, Incoming Receipt (`stock-receipt`), Held Inventory, Outgoing Dispatch & Partner Invites | Shared tier-scoped custody views: offline-buffered QR scan acceptance with `confirm_missing` & rejection summary, grouped inventory (`GET /inventory/summary`) & unit inventory (`GET /inventory`), downstream partner selector + batch/unit dispatch (`POST /shipments`), Distributor/Supplier downstream partner-add (`POST /partners`) & invite links (`POST /partner-invites`) |
 | `SCR-RTL-01..04` | Retailer (`app.`) | Dashboard, Stock Receipt, Shelf Inventory, POS Scan-to-Sell | Mobile-friendly camera/scanner receipt (`POST /shipments/{id}/accept`), multi-brand shelf inventory (`GET /inventory`), POS billing lock (`POST /sales` → `SOLD` + `409 ALREADY_SOLD` guard), sales history |
 | `SCR-VER-01..03` | Customer (`verify.`) | No-JS Result Page (`/v/...`), PWA Scanner (`/app/`), OTP Fraud Report | Mobile-first `.mobile-frame` with priority result banner (§5.2), safe product & batch card (D3), optional PWA camera + client quality check (§5.3), Mobile OTP fraud report form (§7); zero `"fake"`/`"counterfeit"` copy |

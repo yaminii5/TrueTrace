@@ -1,11 +1,11 @@
-# ProductEnsure — Frontend Specification v1.0.1
+# ProductEnsure — Frontend Specification v1.0.2
 
 | | |
 |---|---|
 | **Status** | Final. Single source of truth for UI architecture, design tokens, and frontend behaviour. |
-| **Date** | 2026-12-02 |
-| **Written against** | [PRD.md](PRD.md) v2.1.2, [api-spec.md](api-spec.md) v1.1.1, [STATUS.md](STATUS.md) |
-| **Reference Visuals** | Prototype portal styles (`portal.css`, `portal.js`, `index.html`, `login.html`), brought into compliance with `PRD v2.1.2` |
+| **Date** | 2026-12-03 |
+| **Written against** | [PRD.md](PRD.md) v2.1.3, [api-spec.md](api-spec.md) v1.1.2, [STATUS.md](STATUS.md) |
+| **Reference Visuals** | Prototype portal styles (`portal.css`, `portal.js`, `index.html`, `login.html`), brought into compliance with `PRD v2.1.3` |
 | **Stack** | SSR HTML + PWA (`verify.productensure.com`) · React 18 + TypeScript (`strict: true`) + Vite + **pure CSS** (`app.productensure.com`, no Tailwind) |
 
 ---
@@ -17,7 +17,7 @@ ProductEnsure serves both mobile consumers and web/mobile B2B operators using **
 | Audience | Experience | Origin | Architecture |
 |---|---|---|---|
 | **Customers** (end consumers scanning QR codes) | **Mobile-first web page + installable PWA** | `https://verify.productensure.com` | Server-rendered HTML at `GET /v/{kv}.{token}.{sig}` (works with **JavaScript off**) + installable PWA scanner at `/app/` + public verify/report APIs |
-| **B2B Users** (Admin, Manufacturer, Supplier, Distributor, Dealer, Retailer) | **Desktop-first responsive web SPA** | `https://app.productensure.com` | React 18 + TypeScript + Vite SPA talking to `https://api.productensure.com`, styled with mobile breakpoints so Retailers & field staff can scan on mobile browsers |
+| **B2B Users** (Admin, Manufacturer, Distributor, Supplier, Dealer, Retailer) | **Desktop-first responsive web SPA** | `https://app.productensure.com` | React 18 + TypeScript + Vite SPA talking to `https://api.productensure.com`, styled with mobile breakpoints so Retailers & field staff can scan on mobile browsers |
 
 ### Why Two Origins
 1. **Cookie & CSP isolation:** `verify.productensure.com` serves `/v/...`, `/app/`, and `/api/v1/scan-events` + `/api/v1/verify` on one origin so `pe_device` (`HttpOnly; Secure; SameSite=Lax; Path=/`) stays first-party across camera redirects and beacons under `CSP: default-src 'self'`.
@@ -88,7 +88,7 @@ Every primitive mirrors the reference `portal.css` styles:
 - `Table` (`.table-wrap`, sticky-style monospace `thead th`, `.row-flag` highlight, cursor pagination bar)
 - `Form` & `Tabs` (`.form-grid`, `.field`, `.hint`, `.tabs`, `.tab.active`)
 - `Callout` & `AlertRow` (`.callout` default/`warn`/`bad`/`ok`; `.alert-row.sev-crit|sev-med|sev-info`)
-- `StockProgress` & `ChainStrip` (`.pbar`, `.pbar-legend`, `.tier-row`, `.chain-strip` ordered **Manufacturer → Supplier → Distributor → Dealer → Retailer → Customer**)
+- `StockProgress` & `ChainStrip` (`.pbar`, `.pbar-legend`, `.tier-row`, `.chain-strip` ordered **Manufacturer → Distributor → Supplier → Dealer → Retailer → Customer**)
 - `QRCard` (`.qr-card` displaying unit metadata; note raw tokens are never stored/rendered for reprints—PDF downloads come only from short-lived signed URLs)
 - `Timeline` (`.timeline`, `.t-item`, `.t-item.bad`) — used in B2B unit history (`GET /units/{id}`); **never** exposed to public customers.
 - `RegionMap` (`.map-mock`) — Admin/Manufacturer coarse IP region visualization only; never precise customer GPS.
@@ -176,24 +176,24 @@ Used on **Shipment Acceptance** (`AcceptPage.tsx`), **Dispatch** (`DispatchPage.
 | `/manufacturer` | `MANUFACTURER` | Brand KPIs, Stock 360° summary (`3.10`), recent brand alerts (`8.1`) |
 | `/manufacturer/products` | `MANUFACTURER` | Product catalog CRUD with category, pack size, MRP, helpline (`3.1`–`3.5`) |
 | `/manufacturer/batches` | `MANUFACTURER` | Batch creation, batch revocation (`3.6`–`3.9`), QR job trigger with **`label_format` selector** (`A4_4x10`, `THERMAL_50x25`, `THERMAL_38x25`, `CUSTOM`) & status polling (`5.1`–`5.2`), **non-reprint modal warning** before 5-min PDF download (`5.3`) + `confirm-printed` (`5.4`) |
-| `/manufacturer/partners` | `MANUFACTURER` | `partner_brand_links` directory (`2.6`), add Supplier/Distributor (`2.7`), approve (`2.8`) or terminally **reject** (`2.9`) pending Dealers, brand-level suspend/reactivate (`2.10`–`2.11`), invite link generator (`2.12`) |
+| `/manufacturer/partners` | `MANUFACTURER` | `partner_brand_links` directory (`2.6`), add Distributor / direct Supplier (`2.7`), approve (`2.8`) or terminally **reject** (`2.9`) pending Suppliers & Dealers, brand-level suspend/reactivate (`2.10`–`2.11`), invite link generator (`2.12`) |
 | `/manufacturer/stock-360` | `MANUFACTURER` | 5-tier custody strip & breakdown (`GET /api/v1/stock-360`, `3.10`) + unit lookup (`4.3`) |
 | `/manufacturer/shipments` | `MANUFACTURER` | Outgoing dispatch (`6.2`), chain-wide brand shipment monitor (`6.1`, `6.3`), cancel (`6.4`), resolve-lost (`6.6`), rejections (`6.7`) |
 | `/manufacturer/alerts` | `MANUFACTURER` | Read-only brand `fraud_alerts` (`8.1`–`8.2`) and sanitized `scan-events` (`8.3`, region code only) |
-| `/custody` | `SUPPLIER`, `DISTRIBUTOR`, `DEALER` | Unified tier-adaptive portal: Dashboard, Incoming Receipt (`6.5`), Held Inventory summary (`7.2`) & unit list (`7.1`), Outgoing Dispatch (`6.2`, `6.4`), Downstream Partners (`2.6` + Distributor `DEALER` add `2.7` + Invite Links `2.12`) |
+| `/custody` | `DISTRIBUTOR`, `SUPPLIER`, `DEALER` | Unified tier-adaptive portal: Dashboard, Incoming Receipt (`6.5`), Held Inventory summary (`7.2`) & unit list (`7.1`), Outgoing Dispatch (`6.2`, `6.4`), Downstream Partners (`2.6` + Distributor `SUPPLIER`/`DEALER` add & Supplier `DEALER` add `2.7` + Invite Links `2.12`) |
 | `/retailer` | `RETAILER` | Mobile-responsive shop dashboard, Incoming Receipt (`6.5`), Multi-brand Shelf Inventory summary (`7.2`) & units (`7.1`), **POS Scan-to-Sell** (`7.3` with `ALREADY_SOLD` / `BRAND_LINK_SUSPENDED` / `BRAND_LINK_REJECTED` handling), Sales History (`7.4`) |
 | `/settings/team` | `CA` (any B2B company) | Company members list, invite, role change, remove (`2.1`–`2.4`) |
 
 ### B.5.3 Prototype Remediation Checklist (`Portal/Portal/` → Production React)
 When translating the static `Portal/Portal/` HTML prototype into React:
-- **Keep exact visual styling:** Sidebar, topbar, `.kpi` cards, `.badge` colors, `.table-wrap`, `.chain-strip` (reordered to `Manufacturer → Supplier → Distributor → Dealer → Retailer → Customer`), `.pub-shell` login visual.
+- **Keep exact visual styling:** Sidebar, topbar, `.kpi` cards, `.badge` colors, `.table-wrap`, `.chain-strip` (ordered to `Manufacturer → Distributor → Supplier → Dealer → Retailer → Customer`), `.pub-shell` login visual.
 - **Modify to match specs:**
-  - Fix `index.html` / `chain-strip` order (`Supplier` before `Distributor`).
+  - Fix `index.html` / `chain-strip` order (`Supplier` before `Dealer`, i.e., `Distributor → Supplier → Dealer → Retailer`).
   - Generalize pharma-only copy (*"reach the patient"*, `Rx` flag) to multi-category copy.
   - Replace `verify/counterfeit.html`, `verify/already-sold.html`, `verify/invalid.html`, `verify/report.html` with [§B.3](#b3-customer-verification-page-verifyproductensurecomvpath) compliant pages.
   - Self-host `DM Sans` and `DM Mono`.
 - **Do NOT port (out of scope / rejected):**
-  - `stock-update.html` (manual stock edits across Supplier/Distributor/Dealer/Retailer)
+  - `stock-update.html` (manual stock edits across Distributor/Supplier/Dealer/Retailer)
   - `dealer/returns.html`, `supplier/shortage.html`, `retailer/report-issue.html`
   - `manufacturer/integration-settings.html`, deep BI `manufacturer/analytics.html`
   - `admin/faqs.html`, `admin/feedback.html`, `admin/contact-us.html`, `admin/batches.html`/`admin/qr-generation.html` creation screens, and GPS-level `admin/scanned-locations.html`

@@ -1,10 +1,10 @@
-# ProductEnsure — API Specification v1.1.1
+# ProductEnsure — API Specification v1.1.2
 
 | | |
 |---|---|
-| **Status** | Final. Every MVP endpoint. Replaces API v1.0–v1.1.0. |
-| **Date** | 2026-12-02 |
-| **Written against** | [PRD.md](PRD.md) v2.1.2 and [database.md](database.md) v2.1.1 |
+| **Status** | Final. Every MVP endpoint. Replaces API v1.0–v1.1.1. |
+| **Date** | 2026-12-03 |
+| **Written against** | [PRD.md](PRD.md) v2.1.3 and [database.md](database.md) v2.1.2 |
 | **Format** | REST / JSON |
 
 > `docs/api-spec.yaml` will be generated from the FastAPI app at build time (never hand-maintained).
@@ -90,7 +90,7 @@ For validation failures, `errors` is an array of `{ field, message }`. Do not in
 - Over → 429 `RATE_LIMITED` with `Retry-After`. Login limits: PRD §2.4.
 
 ### 0.9 Role shorthand
-**CA** = COMPANY_ADMIN · **MG** = MANAGER · **ST** = STAFF · **Mfr** = active company is `MANUFACTURER` · **Sup** = `SUPPLIER` · **Dst** = `DISTRIBUTOR` · **Dlr** = `DEALER` · **Rtl** = `RETAILER` · **Upstream** = `Mfr | Sup | Dst | Dlr` · **Holder** = `Sup | Dst | Dlr | Rtl`.
+**CA** = COMPANY_ADMIN · **MG** = MANAGER · **ST** = STAFF · **Mfr** = active company is `MANUFACTURER` · **Dst** = `DISTRIBUTOR` · **Sup** = `SUPPLIER` · **Dlr** = `DEALER` · **Rtl** = `RETAILER` · **Upstream** = `Mfr | Dst | Sup | Dlr` · **Holder** = `Dst | Sup | Dlr | Rtl`.
 
 - **any** means any active member of the active company, subject to the endpoint's stated company-type and tenant scope. It does not mean public access or platform-admin access.
 - Admin permission labels map to platform roles as follows: **Super** = SUPER_ADMIN; **Read** = SUPER_ADMIN, PLATFORM_OPS, FRAUD_ANALYST, SUPPORT; **Ops** = SUPER_ADMIN, PLATFORM_OPS; **Fraud** = SUPER_ADMIN, FRAUD_ANALYST; **Audit** = SUPER_ADMIN, PLATFORM_OPS. These are subject to the capability matrix in PRD §2.3.
@@ -171,13 +171,13 @@ Requires a company-scoped token and is allowed when that company is suspended. A
 | 2.3 | `PATCH /api/v1/company/members/{user_id}` | CA | `{ role }` → 200. 409 `LAST_ADMIN` |
 | 2.4 | `DELETE /api/v1/company/members/{user_id}` | CA | 204. 409 `LAST_ADMIN` (last CA, or yourself) |
 | 2.5 | `GET /api/v1/categories?q` | any | Paginated active `Category` records |
-| 2.6 | `GET /api/v1/partners?brand_id&type&status&q` | Upstream: any | Paginated `PartnerLink`. `Mfr`: all linked partners for own brand. `Sup \| Dst \| Dlr`: ACTIVE downstream partners (`tier_rank > active`) sharing an `ACTIVE` link for `brand_id`, plus own invited `PENDING_APPROVAL` links |
-| 2.7 | `POST /api/v1/partners` **[I]** | Mfr: CA, MG; Dst: CA, MG | `Mfr` adds `SUPPLIER` / `DISTRIBUTOR` (`ACTIVE` immediately). `Dst` adds `DEALER` for an `ACTIVE` `brand_company_id` (`PENDING_APPROVAL` until brand approval). Body: `{ brand_company_id?, type, name, gstin?, city?, state?, contact_email?, contact_phone? }` → **201** `PartnerLink`. Reuses existing company matched by `gstin` or phone/email. 409 `PARTNER_LINK_EXISTS` · 409 `PREVIOUSLY_REJECTED` · 422 `INVALID_TIER_DIRECTION` · 422 `GSTIN_CONFLICT` |
+| 2.6 | `GET /api/v1/partners?brand_id&type&status&q` | Upstream: any | Paginated `PartnerLink`. `Mfr`: all linked partners for own brand. `Dst \| Sup \| Dlr`: ACTIVE downstream partners (`tier_rank > active`) sharing an `ACTIVE` link for `brand_id`, plus own invited `PENDING_APPROVAL` links |
+| 2.7 | `POST /api/v1/partners` **[I]** | Mfr, Dst, Sup: CA, MG | `Mfr` adds `DISTRIBUTOR` or direct `SUPPLIER` (`ACTIVE` immediately). `Dst` adds `SUPPLIER` / `DEALER`, and `Sup` adds `DEALER` for an `ACTIVE` `brand_company_id` (`PENDING_APPROVAL` until brand approval; requires `active.tier_rank < type.tier_rank`). Body: `{ brand_company_id?, type, name, gstin?, city?, state?, contact_email?, contact_phone? }` → **201** `PartnerLink`. Reuses existing company matched by `gstin` or phone/email. 409 `PARTNER_LINK_EXISTS` · 409 `PREVIOUSLY_REJECTED` · 422 `INVALID_TIER_DIRECTION` · 422 `GSTIN_CONFLICT` |
 | 2.8 | `POST /api/v1/partners/{partner_company_id}/approve` **[I]** | Mfr: CA, MG | Approves `PENDING_APPROVAL` link → **200** `PartnerLink`. 404 · 409 `PARTNER_NOT_PENDING` |
 | 2.9 | `POST /api/v1/partners/{partner_company_id}/reject` **[I]** | Mfr: CA, MG | `{ reason }` → **200** `PartnerLink` (`status = REJECTED`, terminal). Prevents future self-onboarding/adds (`409 PREVIOUSLY_REJECTED` unless Admin clears). Audited. 404 · 409 `PARTNER_NOT_PENDING` |
 | 2.10 | `POST /api/v1/partners/{partner_company_id}/suspend` **[I]** | Mfr: CA, MG | `{ reason }` → **200** `PartnerLink`. Suspends **only this brand's link** (brand-level kill-switch; other brands unaffected). Audited |
 | 2.11 | `POST /api/v1/partners/{partner_company_id}/reactivate` **[I]** | Mfr: CA, MG | `{ reason }` → **200** `PartnerLink` (`409 PREVIOUSLY_REJECTED` if link is `REJECTED`). Audited |
-| 2.12 | `POST /api/v1/partner-invites` **[I]** | Mfr, Dst, Dlr: CA, MG | `{ brand_company_id?, target_type: "DEALER" \| "RETAILER", max_uses?, expires_in_hours? }` → **201** `{ id, invite_url, target_type, max_uses, expires_at }`. `Dlr` may only invite `RETAILER` |
+| 2.12 | `POST /api/v1/partner-invites` **[I]** | Mfr, Dst, Sup, Dlr: CA, MG | `{ brand_company_id?, target_type: "DEALER" \| "RETAILER", max_uses?, expires_in_hours? }` → **201** `{ id, invite_url, target_type, max_uses, expires_at }`. `Dlr` may only invite `RETAILER` |
 | 2.13 | `POST /api/v1/onboarding/otp` | Public (invite token) | `{ invite_token, phone }` → **202** `{ otp_request_id, expires_in: 300, resend_after: 60 }`. Rate-limited per phone & IP prefix. Errors: 400 `INVITE_TOKEN_INVALID` · 410 `INVITE_EXPIRED` · 429 `OTP_COOLDOWN` / `OTP_RATE_LIMITED` |
 | 2.14 | `POST /api/v1/onboarding/retailer` | Public (invite token) | `{ invite_token, otp_request_id, otp, shop_name, gstin?, city, state }` → **201** `{ company_id, brand_company_id, link_status: "ACTIVE", session }` + `pe_refresh` cookie. Deduplicates by `gstin` or verified `phone` so multi-brand shops keep one account. Errors: 400 `INVITE_TOKEN_INVALID` · 410 `INVITE_EXPIRED` · 401 `OTP_INVALID` · 410 `OTP_EXPIRED` · 409 `OTP_ALREADY_USED` · 429 `OTP_ATTEMPTS_EXCEEDED` · 409 `PARTNER_LINK_EXISTS` · 409 `PREVIOUSLY_REJECTED` · 422 `GSTIN_CONFLICT` |
 
@@ -198,7 +198,7 @@ Responses use the `Product` and `Batch` schemas in §0.10.
 | 3.7 | `POST /api/v1/batches` **[I]** | CA, MG | 201 `Batch` | 409 `BATCH_EXISTS`, 422 |
 | 3.8 | `GET /api/v1/batches/{id}` | Mfr: any | 200 | 404 |
 | 3.9 | `POST /api/v1/batches/{id}/revoke` **[I]** | CA | 200 `Batch` | 409 `ALREADY_REVOKED`. Body `{ reason }` |
-| 3.10 | `GET /api/v1/stock-360?product_id&batch_id` | Mfr: any | 200 `{ brand_company_id, total_units, manufactured, in_transit, at_supplier, at_distributor, at_dealer, at_retailer, sold, missing, revoked }` | 404 (filtered resource not owned) |
+| 3.10 | `GET /api/v1/stock-360?product_id&batch_id` | Mfr: any | 200 `{ brand_company_id, total_units, manufactured, in_transit, at_distributor, at_supplier, at_dealer, at_retailer, sold, missing, revoked }` | 404 (filtered resource not owned) |
 
 ---
 
@@ -206,7 +206,7 @@ Responses use the `Product` and `Batch` schemas in §0.10.
 
 Responses use the `Unit` schema in §0.10.
 - `effective_status` is `REVOKED` if the batch is revoked; otherwise `status`.
-- Downstream holders (`Sup`, `Dst`, `Dlr`, `Rtl`) see only units they currently hold (`current_holder_id = active_company`), with `current_shipment_id` hidden (`null`).
+- Downstream holders (`Dst`, `Sup`, `Dlr`, `Rtl`) see only units they currently hold (`current_holder_id = active_company`), with `current_shipment_id` hidden (`null`).
 
 | # | Endpoint | Role | Notes |
 |---|---|---|---|
@@ -246,11 +246,11 @@ Responses use the `Shipment` schema in §0.10.
 
 ### 6.1 `GET /api/v1/shipments?status&direction&brand_id` — Any B2B tier
 - `Mfr`: sees shipments for its brand (`brand_company_id = active_company`).
-- `Sup | Dst | Dlr`: sees shipments where it is `sender` or `receiver` (filterable by `direction=incoming|outgoing`).
+- `Dst | Sup | Dlr`: sees shipments where it is `sender` or `receiver` (filterable by `direction=incoming|outgoing`).
 - `Rtl`: sees incoming shipments (`receiver_company_id = active_company`).
 Paginated.
 
-### 6.2 `POST /api/v1/shipments` **[I]** — Upstream (`Mfr | Sup | Dst | Dlr`): CA, MG, ST
+### 6.2 `POST /api/v1/shipments` **[I]** — Upstream (`Mfr | Dst | Sup | Dlr`): CA, MG, ST
 **Request**, exactly one form:
 - `{ receiver_company_id, qr_codes: [ ... ] }` (≤ 5,000)
 - `{ receiver_company_id, batch_id, count }` (≤ 5,000; server atomically locks and picks the oldest available held units in `created_at ASC, id ASC` order)
@@ -270,7 +270,7 @@ Paginated.
 ### 6.3 `GET /api/v1/shipments/{id}` — Any party (`brand_company_id`, `sender_company_id`, or `receiver_company_id`)
 `Shipment` + `items[]`, ordered by `qr_unit_id`.
 
-### 6.4 `POST /api/v1/shipments/{id}/cancel` **[I]** — Sender (`Mfr | Sup | Dst | Dlr`): CA, MG
+### 6.4 `POST /api/v1/shipments/{id}/cancel` **[I]** — Sender (`Mfr | Dst | Sup | Dlr`): CA, MG
 **200** `Shipment` · 409 `SHIPMENT_NOT_DISPATCHED`.
 
 ### 6.5 `POST /api/v1/shipments/{id}/accept` **[I]** — Receiver (`Holder`: CA, MG, ST)
@@ -312,8 +312,8 @@ Paginated `{ id, reason, scanned_by, created_at }`; `qr_unit_id` included for th
 
 | # | Endpoint | Role | Notes |
 |---|---|---|---|
-| 7.1 | `GET /api/v1/inventory?status&brand_id&batch_id` | Holder (`Sup \| Dst \| Dlr \| Rtl`): any | Paginated `{ id, qr_unit_id, brand: { id, name }, batch: { id, batch_number, exp_date }, product: { id, name, sku, pack_size }, status, created_at }` |
-| 7.2 | `GET /api/v1/inventory/summary?brand_id` | Holder (`Sup \| Dst \| Dlr \| Rtl`): any | Paginated grouped by `(brand_id, batch_id)` ordered by `exp_date ASC, batch_id ASC`: `{ brand_id, brand_name, batch_id, batch_number, product_id, product_sku, product_name, pack_size, exp_date, available_qty, reserved_qty, total_qty }` (`reserved_qty` = units held by active company currently `IN_TRANSIT` in an outbound shipment) |
+| 7.1 | `GET /api/v1/inventory?status&brand_id&batch_id` | Holder (`Dst \| Sup \| Dlr \| Rtl`): any | Paginated `{ id, qr_unit_id, brand: { id, name }, batch: { id, batch_number, exp_date }, product: { id, name, sku, pack_size }, status, created_at }` |
+| 7.2 | `GET /api/v1/inventory/summary?brand_id` | Holder (`Dst \| Sup \| Dlr \| Rtl`): any | Paginated grouped by `(brand_id, batch_id)` ordered by `exp_date ASC, batch_id ASC`: `{ brand_id, brand_name, batch_id, batch_number, product_id, product_sku, product_name, pack_size, exp_date, available_qty, reserved_qty, total_qty }` (`reserved_qty` = units held by active company currently `IN_TRANSIT` in an outbound shipment) |
 | 7.3 | `POST /api/v1/sales` **[I]** | Rtl: CA, MG, ST | `{ qr_code }` → **201** `{ id, qr_unit_id, sold_by, sold_at }` |
 | 7.4 | `GET /api/v1/sales?from&to` | Rtl: any | Paginated |
 
@@ -377,7 +377,7 @@ Paginated `{ id, reason, scanned_by, created_at }`; `qr_unit_id` included for th
 
 **Origin check** on 10.3–10.6: `Origin`, if present, must be exactly `https://verify.productensure.com`; `Sec-Fetch-Site`, if present, must be `same-origin`; both absent → reject. Rejected → **403** `ORIGIN_REJECTED`, nothing stored.
 
-The public API accepts no client-provided coordinates or location fields in v1.1.1. For `IMPOSSIBLE_TRAVEL`, the server may associate a scan with a coarse region derived from the request IP (offline `GeoLite2-City.mmdb`); this is approximate and always LOW confidence. User-shared/permission-based location is deferred. Raw IP addresses are not persisted.
+The public API accepts no client-provided coordinates or location fields in v1.1.2. For `IMPOSSIBLE_TRAVEL`, the server may associate a scan with a coarse region derived from the request IP (offline `GeoLite2-City.mmdb`); this is approximate and always LOW confidence. User-shared/permission-based location is deferred. Raw IP addresses are not persisted.
 
 ### 10.1 `GET /v/{path}` — Public, HTML
 - **Always 200** for any path under `/v/`, including malformed or > 128 characters (INVALID page).
@@ -472,7 +472,7 @@ Never exposed on a public host; access by network policy.
 
 ---
 
-## 14. Out of scope for v1.1.1
+## 14. Out of scope for v1.1.2
 Shop KYC photo upload (`shop_photo_key`) · WhatsApp Business OTP · parent–child carton/case QR aggregation · SAP/ERP integration settings & webhooks · bulk CSV import · damaged returns & resales · supplier shortage request tickets · contacting fraud reporters · SSO · deep BI analytics charts & static CMS pages.
 
 ---

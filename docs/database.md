@@ -1,11 +1,11 @@
-# ProductEnsure — Database Specification v2.1.1
+# ProductEnsure — Database Specification v2.1.2
 
 | | |
 |---|---|
-| **Status** | Final. Complete schema: **any column not listed here does not exist.** |
-| **Date** | 2026-12-02 |
-| **Supersedes** | DB Spec v1.1, v2.0.2, v2.0.3, v2.1.0, and every schema change in v1.3, B8, v1.3.1, PRD v2.0–v2.1.1 |
-| **Behaviour** | [PRD.md](PRD.md) v2.1.2 |
+| **Status** | Final & Categorized. Complete schema for Migration 001: **any column not listed here does not exist.** |
+| **Date** | 2026-12-03 |
+| **Supersedes** | DB Spec v1.1, v2.0.2, v2.0.3, v2.1.0, v2.1.1, and every schema change in v1.3, B8, v1.3.1, PRD v2.0–v2.1.2 |
+| **Behaviour** | [PRD.md](PRD.md) v2.1.3 |
 | **Database** | PostgreSQL 15+, SQLAlchemy 2.x, Alembic |
 
 ---
@@ -20,12 +20,12 @@
 
 ### 1.1 Migration 001 checklist
 1. Create the `citext` extension **by hand, first** (Alembic autogenerate won't).
-2. Create every enum in §2 explicitly, before any table uses it. Column definitions must not create enum types themselves.
-3. Create all 27 tables with every constraint in §3.
-4. Grant privileges per §5.
-5. Downgrade drops the enum types. Adding an enum value later needs a hand-written migration.
+2. Create all **29 enums** in §2 explicitly, before any table uses them. Column definitions must not create enum types themselves.
+3. Create all **27 tables** in the FK-safe topological order defined in §3.0 (`Tier 1` → `Tier 8`) with every constraint in §3.
+4. Grant privileges per §5 (`pe_app` cannot `UPDATE`/`DELETE` append-only tables or modify `region_centroids`).
+5. Downgrade drops tables in reverse order (`Tier 8` → `Tier 1`), then drops the 29 enum types. Adding an enum value later needs a hand-written migration.
 
-Review: confirm citext, timezone-aware timestamps, every CHECK, every named UNIQUE, every composite foreign key, and the partial unique indexes on `companies`, `inventory`, and `fraud_alerts`.
+Review: confirm `citext`, timezone-aware timestamps, every CHECK, every named UNIQUE, every composite foreign key, and the partial unique indexes on `companies`, `inventory`, and `fraud_alerts`.
 
 ### 1.2 Database roles
 - `pe_migrator` owns the schema and runs Alembic.
@@ -33,13 +33,13 @@ Review: confirm citext, timezone-aware timestamps, every CHECK, every named UNIQ
 
 ---
 
-## 2. Enums
+## 2. Enums (29)
 
 | Enum | Values |
 |---|---|
 | `platform_role` | `SUPER_ADMIN`, `PLATFORM_OPS`, `FRAUD_ANALYST`, `SUPPORT`, `NONE` |
 | `user_status` | `INVITED`, `ACTIVE`, `SUSPENDED` |
-| `company_type` | `MANUFACTURER`, `SUPPLIER`, `DISTRIBUTOR`, `DEALER`, `RETAILER` |
+| `company_type` | `MANUFACTURER`, `DISTRIBUTOR`, `SUPPLIER`, `DEALER`, `RETAILER` |
 | `company_status` | `ACTIVE`, `SUSPENDED` |
 | `partner_link_status` | `PENDING_APPROVAL`, `ACTIVE`, `SUSPENDED`, `REJECTED` |
 | `company_role` | `COMPANY_ADMIN`, `MANAGER`, `STAFF` |
@@ -73,7 +73,56 @@ Review: confirm citext, timezone-aware timestamps, every CHECK, every named UNIQ
 
 Notation: **PK** primary key · **FK** foreign key · **UQ** unique · *nullable* marked explicitly; everything else is NOT NULL.
 
-### 3.1 Auth and infrastructure
+### 3.0 Table Categorization & Migration 001 Order
+
+All **27 tables** are grouped into **6 domain categories** (`§3.1`–`§3.6`) and **5 mutability classes**:
+- **Core State (15):** Mutable business entities/lifecycle tables (`SELECT, INSERT, UPDATE, DELETE` for `pe_app`; soft-suspended/revoked/resolved in business logic rather than hard-deleted).
+- **Insert-Once Fact (1):** `sales` (`UNIQUE(qr_unit_id)`, immutable once recorded).
+- **Ephemeral / Token / TTL (5):** Short-lived session, invite, OTP, and idempotency records.
+- **Append-Only Ledger (5):** Immutable event logs (`pe_app` granted **`INSERT, SELECT` only** — `UPDATE`/`DELETE`/`TRUNCATE` raise `InsufficientPrivilege`).
+- **Seed Reference (1):** Geographic lookup data (`pe_app` granted **`SELECT` only**).
+
+| # | Table | Domain Category | Mutability Class | Primary Writer(s) | FK Tier |
+|---|---|---|---|---|---|
+| 1 | `users` | §3.1 Auth & Infra | Core State | Auth / Admin / Onboarding | Tier 1 |
+| 2 | `refresh_tokens` | §3.1 Auth & Infra | Ephemeral / Token | Auth Service | Tier 3 |
+| 3 | `idempotency_records` | §3.1 Auth & Infra | Ephemeral / TTL (24h) | API Middleware | Tier 3 |
+| 4 | `password_tokens` | §3.1 Auth & Infra | Ephemeral / Token | Auth / Admin / Invites | Tier 3 |
+| 5 | `categories` | §3.2 Tenancy & Partners | Core State | Platform Admin (`Ops`) | Tier 1 |
+| 6 | `companies` | §3.2 Tenancy & Partners | Core State | Admin / Partner Onboarding | Tier 2 |
+| 7 | `company_members` | §3.2 Tenancy & Partners | Core State | Company Admin / Admin | Tier 3 |
+| 8 | `partner_brand_links` | §3.2 Tenancy & Partners | Core State | Brand Mfr / Dst / Sup / Onboarding | Tier 3 |
+| 9 | `partner_invites` | §3.2 Tenancy & Partners | Ephemeral / Token | Mfr / Dst / Sup / Dlr | Tier 3 |
+| 10 | `products` | §3.3 Catalog & QR | Core State | Manufacturer (`CA`, `MG`) | Tier 3 |
+| 11 | `batches` | §3.3 Catalog & QR | Core State | Manufacturer (`CA`, `MG`) | Tier 4 |
+| 12 | `qr_units` | §3.3 Catalog & QR | Core State | QR Worker / Custody Engine | Tier 6 |
+| 13 | `qr_generation_jobs` | §3.3 Catalog & QR | Core State | Manufacturer / QR Worker | Tier 5 |
+| 14 | `shipments` | §3.4 Supply Chain & POS | Core State | Mfr / Dst / Sup / Dlr / Rtl | Tier 5 |
+| 15 | `shipment_items` | §3.4 Supply Chain & POS | Core State | Shipment Dispatch & Accept | Tier 7 |
+| 16 | `shipment_scan_rejections` | §3.4 Supply Chain & POS | **Append-Only Ledger** | Shipment Accept | Tier 7 |
+| 17 | `inventory` | §3.4 Supply Chain & POS | Core State | Shipment Accept / Dispatch / Sale | Tier 7 |
+| 18 | `inventory_events` | §3.4 Supply Chain & POS | **Append-Only Ledger** | Inventory Transitions | Tier 8 |
+| 19 | `sales` | §3.4 Supply Chain & POS | Insert-Once Fact | Retailer POS (`POST /sales`) | Tier 7 |
+| 20 | `scan_events` | §3.5 Verify, Fraud & OTP | **Append-Only Ledger** | Public Beacon & In-App Verify | Tier 7 |
+| 21 | `fraud_alerts` | §3.5 Verify, Fraud & OTP | Core State | Fraud Rules / Delivery Rejections | Tier 7 |
+| 22 | `fraud_reports` | §3.5 Verify, Fraud & OTP | Core State | Public Report / Fraud Analyst | Tier 7 |
+| 23 | `otp_challenges` | §3.5 Verify, Fraud & OTP | Ephemeral / Token (5m) | Public Report / OTP Auth | Tier 8 |
+| 24 | `unit_status_events` | §3.6 Audit, Blocklist & Ref | **Append-Only Ledger** | QR / Custody / POS / Admin | Tier 8 |
+| 25 | `audit_logs` | §3.6 Audit, Blocklist & Ref | **Append-Only Ledger** | Admin / Auth / Brand Actions | Tier 3 |
+| 26 | `device_blocklist` | §3.6 Audit, Blocklist & Ref | Core State | Fraud Analyst (`ALERT_RESOLVED`) | Tier 8 |
+| 27 | `region_centroids` | §3.6 Audit, Blocklist & Ref | **Seed Reference** | Migration / Seed Script | Tier 1 |
+
+**Migration 001 FK-Safe Creation Order (`Tier 1` → `Tier 8`):**
+1. **Tier 1 (no FKs):** `users`, `categories`, `region_centroids`
+2. **Tier 2:** `companies` (`→ categories`)
+3. **Tier 3:** `refresh_tokens`, `password_tokens`, `idempotency_records`, `company_members`, `partner_brand_links`, `partner_invites`, `products`, `audit_logs`
+4. **Tier 4:** `batches` (`→ products, companies, users`)
+5. **Tier 5:** `qr_generation_jobs` (`→ batches`), `shipments` (`→ companies, users` — created **before** `qr_units` because `qr_units.current_shipment_id → shipments`)
+6. **Tier 6:** `qr_units` (`→ batches, companies, shipments`)
+7. **Tier 7:** `shipment_items`, `shipment_scan_rejections`, `inventory`, `sales`, `scan_events`, `fraud_alerts`, `fraud_reports`
+8. **Tier 8:** `inventory_events` (`→ inventory`), `otp_challenges` (`→ fraud_reports`), `unit_status_events` (`→ qr_units, shipments, sales`), `device_blocklist` (`→ fraud_alerts`)
+
+### 3.1 Auth and API infrastructure (4 tables)
 
 **1. `users`**
 
@@ -132,7 +181,7 @@ Constraint: **UQ NULLS NOT DISTINCT** (`user_id`, `company_id`, `endpoint`, `ide
 | `used_at` | timestamptz | *nullable* |
 | `created_at` | timestamptz | |
 
-### 3.2 Categories, companies, partners, and products
+### 3.2 Tenancy, categories, and delegated partner graph (5 tables)
 
 **5. `categories`**
 
@@ -177,7 +226,7 @@ Constraint: **Partial UQ** (`gstin`) `WHERE gstin IS NOT NULL` — enforces one 
 |---|---|---|
 | `id` | uuid | PK |
 | `brand_company_id` | uuid | FK companies (must be `MANUFACTURER`) |
-| `partner_company_id` | uuid | FK companies (`SUPPLIER`, `DISTRIBUTOR`, `DEALER`, or `RETAILER`) |
+| `partner_company_id` | uuid | FK companies (`DISTRIBUTOR`, `SUPPLIER`, `DEALER`, or `RETAILER`) |
 | `invited_by_company_id` | uuid | *nullable*, FK companies |
 | `invited_by_user_id` | uuid | *nullable*, FK users |
 | `status` | `partner_link_status` | |
@@ -213,6 +262,8 @@ Constraints:
 | `revoked_at` | timestamptz | *nullable* |
 | `created_by` | uuid | FK users |
 | `created_at` | timestamptz | |
+
+### 3.3 Manufacturer catalog and QR core (4 tables)
 
 **10. `products`**
 
@@ -257,8 +308,6 @@ Constraints:
 - CHECK revocation fields are all null or `revoked_at` and `revoked_reason` both set
 - Composite **FK** (`company_id`, `product_id`) → `products(company_id, id)`
 
-### 3.3 QR
-
 **12. `qr_units`**
 
 | Column | Type | Notes |
@@ -269,7 +318,7 @@ Constraints:
 | `public_token_hash` | text | SHA-256 of the token, UQ |
 | `key_version` | integer | |
 | `status` | `unit_status` | indexed |
-| `current_holder_id` | uuid | FK companies. Brand at generation; updated to `receiver_company_id` on shipment acceptance (`SUPPLIER`, `DISTRIBUTOR`, `DEALER`, or `RETAILER`) |
+| `current_holder_id` | uuid | FK companies. Brand at generation; updated to `receiver_company_id` on shipment acceptance (`DISTRIBUTOR`, `SUPPLIER`, `DEALER`, or `RETAILER`) |
 | `current_shipment_id` | uuid | *nullable*, FK shipments |
 | `created_at`, `updated_at` | timestamptz | |
 
@@ -298,7 +347,7 @@ Constraint: composite **FK** (`company_id`, `batch_id`) → `batches(company_id,
 
 Constraints: composite **FK** (`company_id`, `batch_id`) → `batches(company_id, id)`; CHECK `progress BETWEEN 0 AND requested_units`; CHECK `label_format IN ('A4_4x10', 'THERMAL_50x25', 'THERMAL_38x25', 'CUSTOM')`.
 
-### 3.4 Supply chain
+### 3.4 Multi-tier supply chain, custody, and POS (6 tables)
 
 **14. `shipments`**
 
@@ -342,7 +391,7 @@ Constraints:
 |---|---|---|
 | `id` | uuid | PK |
 | `shipment_id` | uuid | FK shipments |
-| `qr_unit_id` | uuid | *nullable* (null for `INVALID_CODE`) |
+| `qr_unit_id` | uuid | *nullable*, FK qr_units (null for `INVALID_CODE`) |
 | `scanned_by` | uuid | FK users |
 | `reason` | `rejection_reason` | |
 | `created_at` | timestamptz | |
@@ -352,7 +401,7 @@ Constraints:
 | Column | Type | Notes |
 |---|---|---|
 | `id` | uuid | PK |
-| `company_id` | uuid | FK companies (`SUPPLIER`, `DISTRIBUTOR`, `DEALER`, or `RETAILER`) |
+| `company_id` | uuid | FK companies (`DISTRIBUTOR`, `SUPPLIER`, `DEALER`, or `RETAILER`) |
 | `qr_unit_id` | uuid | FK qr_units |
 | `status` | `inventory_status` | |
 | `created_at`, `updated_at` | timestamptz | |
@@ -382,15 +431,15 @@ Constraints:
 | `sold_by` | uuid | FK users |
 | `sold_at` | timestamptz | default `now()` |
 
-### 3.5 Verification, fraud and audit
+### 3.5 Verification, fraud detection, and OTP (4 tables)
 
 **20. `scan_events`** (append-only; public and customer scans only)
 
 | Column | Type | Notes |
 |---|---|---|
 | `id` | uuid | PK |
-| `qr_unit_id` | uuid | *nullable* (null for INVALID) |
-| `company_id` | uuid | *nullable*. The unit's manufacturer |
+| `qr_unit_id` | uuid | *nullable*, FK qr_units (null for INVALID) |
+| `company_id` | uuid | *nullable*, FK companies. The unit's manufacturer |
 | `source` | `scan_source` | |
 | `scan_nonce` | text | *nullable* (null for `IN_APP`), **UQ** |
 | `counted` | boolean | |
@@ -415,9 +464,9 @@ Staff scans are recorded in shipments, sales and rejections, never here.
 | Column | Type | Notes |
 |---|---|---|
 | `id` | uuid | PK |
-| `company_id` | uuid | The unit's (or shipment's) owning brand manufacturer |
-| `qr_unit_id` | uuid | *nullable* |
-| `shipment_id` | uuid | *nullable* |
+| `company_id` | uuid | FK companies. The unit's (or shipment's) owning brand manufacturer |
+| `qr_unit_id` | uuid | *nullable*, FK qr_units |
+| `shipment_id` | uuid | *nullable*, FK shipments |
 | `alert_type` | `alert_type` | |
 | `severity` | `severity` | |
 | `confidence` | `confidence` | |
@@ -440,7 +489,7 @@ Constraints:
 | Column | Type | Notes |
 |---|---|---|
 | `id` | uuid | PK |
-| `qr_unit_id` | uuid | *nullable* |
+| `qr_unit_id` | uuid | *nullable*, FK qr_units |
 | `reported_code_hash` | text | *nullable*, 64-character hex HMAC-SHA256 with a dedicated server secret, over the normalized code. Only when a submitted code doesn't resolve to a unit; raw code is never stored |
 | `reporter_phone_hash` | text | peppered HMAC |
 | `description` | text | max 2,000 characters |
@@ -467,6 +516,8 @@ CHECK: `qr_unit_id` and `reported_code_hash` are never both set.
 | `created_at` | timestamptz | |
 
 CHECK: `consumed_report_id` and `consumed_payload_hash` are both null or both set.
+
+### 3.6 Immutable audit, blocklist, and reference data (4 tables)
 
 **24. `unit_status_events`** (append-only)
 
@@ -511,8 +562,6 @@ CHECK: `consumed_report_id` and `consumed_payload_hash` are both null or both se
 | `created_by` | uuid | FK users |
 | `created_at` | timestamptz | |
 
-### 3.6 Reference data
-
 **27. `region_centroids`** (seed data)
 
 | Column | Type | Notes |
@@ -538,7 +587,7 @@ CHECK: `consumed_report_id` and `consumed_payload_hash` are both null or both se
 | `company_members`, `products`, `batches`, `qr_generation_jobs` | `company_id = active_company` |
 | `partner_brand_links` | Brand or Partner: `brand_company_id = active_company OR partner_company_id = active_company`. Upstream inviter: `invited_by_company_id = active_company` (read). Approve/reject/suspend/reactivate: `brand_company_id = active_company` only (Admin Ops may reset `REJECTED` links) |
 | `partner_invites` | `inviter_company_id = active_company OR brand_company_id = active_company` |
-| `qr_units` | Brand Manufacturer: `company_id = active_company`. Current Holder (`SUPPLIER`, `DISTRIBUTOR`, `DEALER`, `RETAILER`): `current_holder_id = active_company` |
+| `qr_units` | Brand Manufacturer: `company_id = active_company`. Current Holder (`DISTRIBUTOR`, `SUPPLIER`, `DEALER`, `RETAILER`): `current_holder_id = active_company` |
 | `shipments` | Read: `brand_company_id = active OR sender_company_id = active OR receiver_company_id = active`. Dispatch, cancel: `sender_company_id = active`. Accept: `receiver_company_id = active`. Resolve-lost: `brand_company_id = active` (Manufacturer) |
 | `shipment_items`, `shipment_scan_rejections` | Through the parent shipment. Unit IDs on rejections are visible to `brand_company_id` (and Admins) only |
 | `inventory`, `inventory_events` | `company_id = active_company` |
@@ -549,7 +598,7 @@ CHECK: `consumed_report_id` and `consumed_payload_hash` are both null or both se
 | `users`, `refresh_tokens`, `password_tokens` | `user_id = current_user` |
 | `idempotency_records` | `user_id = current_user AND company_id IS NOT DISTINCT FROM active_company` |
 | `region_centroids` | Not tenant data |
-| **Partner Directory** | ACTIVE Manufacturers see partners linked to their brand (`partner_brand_links`). ACTIVE Intermediaries (`SUPPLIER`, `DISTRIBUTOR`, `DEALER`) may read ACTIVE downstream partners sharing an `ACTIVE` `partner_brand_links` row for the dispatched brand (`id`, `name`, `type`, `city`, `state` only) |
+| **Partner Directory** | ACTIVE Manufacturers see partners linked to their brand (`partner_brand_links`). ACTIVE Intermediaries (`DISTRIBUTOR`, `SUPPLIER`, `DEALER`) may read ACTIVE downstream partners sharing an `ACTIVE` `partner_brand_links` row for the dispatched brand (`id`, `name`, `type`, `city`, `state` only) |
 
 Cross-tenant lookups return 404.
 

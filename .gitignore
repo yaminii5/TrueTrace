@@ -43,3 +43,5 @@ infra/.terraform/
 infra/terraform.tfstate*
 infra/*.tfstate*
 infra/*.tfplan
+/.vs/TrueTrace/FileContentIndex
+/.vs
