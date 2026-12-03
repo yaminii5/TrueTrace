@@ -1,5 +1,13 @@
 import { useCallback, useEffect, useState, type FormEvent } from "react";
-import { Badge, Button, Callout, Card, DataTable, type TableColumn } from "../../components/ui";
+import {
+  Badge,
+  Button,
+  Callout,
+  Card,
+  DataTable,
+  DevInviteBanner,
+  type TableColumn,
+} from "../../components/ui";
 import { apiRequest } from "../../lib/api";
 import { formatUtcTimestamp } from "../../lib/format";
 import { extractProblemFeedback, type FormFeedback } from "../../lib/formErrors";
@@ -18,6 +26,7 @@ export function TeamSettingsPage() {
 
   const [feedback, setFeedback] = useState<FormFeedback | null>(null);
   const [successMsg, setSuccessMsg] = useState<string | null>(null);
+  const [devInviteUrl, setDevInviteUrl] = useState<string | null>(null);
 
   const loadMembers = useCallback(
     async (cursor?: string) => {
@@ -48,15 +57,17 @@ export function TeamSettingsPage() {
     setFeedback(null);
     setSuccessMsg(null);
     try {
-      const res = await apiRequest<{ email: string; role: CompanyRole }>(
-        "/api/v1/company/members",
-        {
-          method: "POST",
-          body: { email: inviteEmail.trim(), role: inviteRole },
-          onCompanySuspended: notifyCompanySuspended,
-        },
-      );
+      const res = await apiRequest<{
+        email: string;
+        role: CompanyRole;
+        dev_invite_url?: string | null;
+      }>("/api/v1/company/members", {
+        method: "POST",
+        body: { email: inviteEmail.trim(), role: inviteRole },
+        onCompanySuspended: notifyCompanySuspended,
+      });
       setSuccessMsg(`Invitation dispatched for ${res.email} (${res.role}).`);
+      setDevInviteUrl(res.dev_invite_url ?? null);
       setInviteEmail("");
       await loadMembers();
     } catch (err) {
@@ -175,6 +186,11 @@ export function TeamSettingsPage() {
           <p>{successMsg}</p>
         </Callout>
       )}
+      <DevInviteBanner
+        inviteUrl={devInviteUrl}
+        label="Dev Mode Team Member Activation Link"
+        onDismiss={() => setDevInviteUrl(null)}
+      />
 
       <Card>
         <h3>Invite Team Member</h3>

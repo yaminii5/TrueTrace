@@ -5,6 +5,7 @@ import {
   Callout,
   Card,
   DataTable,
+  DevInviteBanner,
   ReasonModal,
   type BadgeTone,
   type TableColumn,
@@ -88,6 +89,7 @@ export function PartnersPage() {
   const [modal, setModal] = useState<PartnerModalState>(null);
   const [feedback, setFeedback] = useState<FormFeedback | null>(null);
   const [successMsg, setSuccessMsg] = useState<string | null>(null);
+  const [devInviteUrl, setDevInviteUrl] = useState<string | null>(null);
 
   useEffect(() => {
     if (allowedChildTypes.length > 0 && !allowedChildTypes.includes(partnerType)) {
@@ -146,6 +148,7 @@ export function PartnersPage() {
       setSuccessMsg(
         `Added ${created.partner.name} (${TIER_LABELS[created.partner.type]}) — link status: ${created.status}.`,
       );
+      setDevInviteUrl(created.dev_invite_url ?? null);
       setPartnerName("");
       setGstin("");
       setCity("");
@@ -345,6 +348,11 @@ export function PartnersPage() {
           <p>{successMsg}</p>
         </Callout>
       )}
+      <DevInviteBanner
+        inviteUrl={devInviteUrl}
+        label="Dev Mode Partner Activation Link"
+        onDismiss={() => setDevInviteUrl(null)}
+      />
 
       {showAdd && canAddPartner && (
         <Card className="mb-16">

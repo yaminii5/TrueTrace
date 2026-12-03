@@ -30,6 +30,7 @@ class AdminCompanyItem(BaseModel):
     status: CompanyStatus
     created_at: datetime
     updated_at: datetime
+    dev_invite_url: str | None = None
 
 
 class AdminCompanyDetail(AdminCompanyItem):
@@ -68,6 +69,7 @@ class AdminStaffItem(BaseModel):
     platform_role: PlatformRole
     status: UserStatus
     created_at: datetime
+    dev_invite_url: str | None = None
 
 
 class CreateStaffRequest(BaseModel):

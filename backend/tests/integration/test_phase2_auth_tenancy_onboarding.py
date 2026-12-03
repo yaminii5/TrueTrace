@@ -337,7 +337,9 @@ def test_otp_login_activation_and_dev_otp_privacy_boundary(
         migrator_engine.dispose()
 
 
-def test_multibrand_dedup_killswitches_tier_rules_and_admin_matrix() -> None:
+def test_multibrand_dedup_killswitches_tier_rules_and_admin_matrix(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
     settings = get_settings()
     migrator_engine = create_engine(settings.sync_migrator_database_url, future=True)
     client = TestClient(create_app())
@@ -405,6 +407,7 @@ def test_multibrand_dedup_killswitches_tier_rules_and_admin_matrix() -> None:
             ep = get_email_provider()
             link_url = ep.get_last_link(f"mfr{idx}-{suffix}@example.com")  # type: ignore[attr-defined]
             assert link_url is not None
+            assert co_res.json().get("dev_invite_url") == link_url
             raw_tok = link_url.split("token=")[-1]
             rst = client.post(
                 "/api/v1/auth/password/reset",
@@ -656,6 +659,20 @@ def test_multibrand_dedup_killswitches_tier_rules_and_admin_matrix() -> None:
             json={"email": f"new-staff-{suffix}@example.com", "role": "MANAGER"},
         )
         assert m1.status_code == 202
+        assert m1.json().get("dev_invite_url") is not None
+
+        # Outside dev mode, dev_invite_url MUST NOT be returned in API payloads
+        monkeypatch.setenv("ENVIRONMENT", "test")
+        get_settings.cache_clear()
+        new_staff_priv = client.post(
+            "/api/v1/company/members",
+            headers={**mfr_a_hdr, "Idempotency-Key": str(uuid.uuid4())},
+            json={"email": f"priv-staff-{suffix}@example.com", "role": "STAFF"},
+        )
+        assert new_staff_priv.status_code == 202
+        assert new_staff_priv.json().get("dev_invite_url") is None
+        monkeypatch.setenv("ENVIRONMENT", "dev")
+        get_settings.cache_clear()
         members_list = client.get("/api/v1/company/members", headers=mfr_a_hdr).json()["items"]
         ca_member = next(it for it in members_list if it["role"] == "COMPANY_ADMIN")
         self_del = client.delete(

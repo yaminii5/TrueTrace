@@ -33,6 +33,7 @@ class InviteMemberRequest(BaseModel):
 class InviteMemberResponse(BaseModel):
     email: str
     role: CompanyRole
+    dev_invite_url: str | None = None
 
 
 class UpdateMemberRoleRequest(BaseModel):
@@ -57,6 +58,7 @@ class PartnerLinkResponse(BaseModel):
     approved_at: datetime | None
     suspended_at: datetime | None
     created_at: datetime
+    dev_invite_url: str | None = None
 
 
 class AddPartnerRequest(BaseModel):

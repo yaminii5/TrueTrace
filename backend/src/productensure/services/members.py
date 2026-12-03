@@ -15,13 +15,12 @@ from productensure.core.tenancy import TenantContext, invalidate_auth_cache
 from productensure.models.auth import User
 from productensure.models.enums import (
     CompanyRole,
-    PasswordTokenPurpose,
     PlatformRole,
     UserStatus,
 )
 from productensure.models.tenancy import CompanyMember
 from productensure.repositories.tenancy_repo import MemberRepository
-from productensure.services.auth import create_password_token
+from productensure.services.auth import issue_invite_link
 from productensure.services.notifications import EmailProvider
 
 
@@ -63,13 +62,14 @@ def invite_company_member(
     email_provider: EmailProvider,
     email: str,
     role: CompanyRole,
-) -> None:
+) -> str | None:
     """Add an existing user or create INVITED account + 7-day invite link (api-spec §2.2)."""
     norm_email = normalize_email(email)
     existing_user = db.execute(
         select(User).where(User.email == norm_email)
     ).scalar_one_or_none()
 
+    dev_invite_url: str | None = None
     if existing_user is not None:
         existing_member = MemberRepository.get_member(
             db, ctx, user_id=existing_user.id
@@ -77,7 +77,19 @@ def invite_company_member(
         if existing_member is not None:
             raise AppError("ALREADY_MEMBER")
         user = existing_user
-        invite_url = f"{settings.public_app_base_url}/login"
+        if existing_user.status == UserStatus.INVITED:
+            dev_invite_url = issue_invite_link(
+                db,
+                settings=settings,
+                email_provider=email_provider,
+                user_id=user.id,
+                email=norm_email,
+            )
+        else:
+            email_provider.send_invite(
+                email=norm_email,
+                invite_url=f"{settings.public_app_base_url}/login",
+            )
     else:
         user = User(
             id=uuid.uuid4(),
@@ -89,13 +101,13 @@ def invite_company_member(
         )
         db.add(user)
         db.flush()
-        raw_tok = create_password_token(
+        dev_invite_url = issue_invite_link(
             db,
             settings=settings,
+            email_provider=email_provider,
             user_id=user.id,
-            purpose=PasswordTokenPurpose.INVITE,
+            email=norm_email,
         )
-        invite_url = f"{settings.public_app_base_url}/reset-password?token={raw_tok}"
 
     db.add(
         CompanyMember(
@@ -106,7 +118,7 @@ def invite_company_member(
         )
     )
     db.flush()
-    email_provider.send_invite(email=norm_email, invite_url=invite_url)
+    return dev_invite_url
 
 
 def update_company_member_role(

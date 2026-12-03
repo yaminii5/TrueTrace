@@ -400,4 +400,68 @@ describe("Phase 2 Auth, Dev OTP, Onboarding, Select-Company, and RBAC UI", () =>
       expect(screen.getByText("Company Account Suspended (Read-Only Mode)")).toBeTruthy(),
     );
   });
+
+  it("displays Dev Mode Invite Activation Link banner when Super Admin creates a Manufacturer", async () => {
+    const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = String(input);
+      if (url.endsWith("/api/v1/auth/refresh")) {
+        return jsonResponse({ access_token: "sa-jwt" });
+      }
+      if (url.endsWith("/api/v1/me")) {
+        return jsonResponse({
+          user: {
+            id: "00000000-0000-0000-0000-000000000950",
+            email: "admin@productensure.local",
+            phone: null,
+            platform_role: "SUPER_ADMIN",
+          },
+          active_company: null,
+        });
+      }
+      if (url.includes("/api/v1/admin/companies") && init?.method === "POST") {
+        return jsonResponse(
+          {
+            id: "00000000-0000-0000-0000-000000000777",
+            name: "New Brand Co",
+            type: "MANUFACTURER",
+            gstin: null,
+            primary_category_id: null,
+            city: "Mumbai",
+            state: "Maharashtra",
+            status: "ACTIVE",
+            created_at: "2026-12-03T10:00:00Z",
+            updated_at: "2026-12-03T10:00:00Z",
+            dev_invite_url: "http://127.0.0.1:5173/reset-password?token=inv-mfr-xyz",
+          },
+          201,
+        );
+      }
+      if (url.includes("/api/v1/admin/companies")) {
+        return jsonResponse({ items: [], next_cursor: null });
+      }
+      return jsonResponse({}, 404);
+    });
+    vi.stubGlobal("fetch", fetchMock);
+
+    renderWithRoute("/admin/companies");
+    await waitFor(() => expect(screen.getByText("Registered Companies")).toBeTruthy());
+
+    fireEvent.click(screen.getByRole("button", { name: "+ Create Company" }));
+    fireEvent.change(screen.getByLabelText(/Company Name/i), {
+      target: { value: "New Brand Co" },
+    });
+    fireEvent.change(screen.getByLabelText(/Initial Company Admin Email/i), {
+      target: { value: "owner@newbrand.local" },
+    });
+    fireEvent.change(screen.getByLabelText(/Audit Reason/i), {
+      target: { value: "KYB approved" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Create Company" }));
+
+    await waitFor(() => expect(screen.getByTestId("dev-invite-banner")).toBeTruthy());
+    expect(
+      screen.getByText("http://127.0.0.1:5173/reset-password?token=inv-mfr-xyz"),
+    ).toBeTruthy();
+    expect(screen.getByRole("link", { name: "Open Activation Page" })).toBeTruthy();
+  });
 });

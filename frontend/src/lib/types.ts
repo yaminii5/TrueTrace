@@ -95,6 +95,7 @@ export interface PartnerLinkItem {
   approved_at: string | null;
   suspended_at: string | null;
   created_at: string;
+  dev_invite_url?: string | null;
 }
 
 export interface PartnerInviteResponse {
@@ -123,6 +124,7 @@ export interface AdminCompanyItem {
   status: CompanyStatus;
   created_at: string;
   updated_at: string;
+  dev_invite_url?: string | null;
 }
 
 export interface AdminStaffItem {
@@ -132,6 +134,7 @@ export interface AdminStaffItem {
   platform_role: PlatformRole;
   status: UserStatus;
   created_at: string;
+  dev_invite_url?: string | null;
 }
 
 export interface AuditLogItem {

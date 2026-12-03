@@ -24,14 +24,13 @@ from productensure.models.enums import (
     CompanyStatus,
     CompanyType,
     PartnerLinkStatus,
-    PasswordTokenPurpose,
     PlatformRole,
     UserStatus,
 )
 from productensure.models.tenancy import Company, CompanyMember, PartnerBrandLink
 from productensure.repositories.admin_repo import AdminRepository
 from productensure.services.audit import record_audit_log
-from productensure.services.auth import create_password_token
+from productensure.services.auth import issue_invite_link
 from productensure.services.notifications import EmailProvider
 
 
@@ -103,7 +102,7 @@ def create_company_admin(
     admin_email: str | None,
     admin_phone: str | None,
     reason: str,
-) -> Company:
+) -> tuple[Company, str | None]:
     """Create ACTIVE company (typically Manufacturer) and invite its first CA (§9.2)."""
     clean_reason = _require_reason(reason)
     norm_email = normalize_email(admin_email) if admin_email else None
@@ -143,6 +142,7 @@ def create_company_admin(
     if user is None and norm_phone:
         user = db.execute(select(User).where(User.phone == norm_phone)).scalar_one_or_none()
 
+    dev_invite_url: str | None = None
     if user is None:
         user = User(
             id=uuid.uuid4(),
@@ -156,12 +156,12 @@ def create_company_admin(
         db.add(user)
         db.flush()
         if norm_email:
-            raw_tok = create_password_token(
-                db, settings=settings, user_id=user.id, purpose=PasswordTokenPurpose.INVITE
-            )
-            email_provider.send_invite(
+            dev_invite_url = issue_invite_link(
+                db,
+                settings=settings,
+                email_provider=email_provider,
+                user_id=user.id,
                 email=norm_email,
-                invite_url=f"{settings.public_app_base_url}/reset-password?token={raw_tok}",
             )
 
     db.add(
@@ -184,7 +184,7 @@ def create_company_admin(
         reason=clean_reason,
     )
     db.flush()
-    return company
+    return company, dev_invite_url
 
 
 def get_company_detail_admin(
@@ -269,7 +269,7 @@ def invite_company_member_admin(
     email: str,
     role: CompanyRole,
     reason: str,
-) -> None:
+) -> str | None:
     """Admin invites or adds a member to an explicit target `company_id` (§9.6)."""
     clean_reason = _require_reason(reason)
     company = AdminRepository.get_company(db, company_id)
@@ -279,6 +279,7 @@ def invite_company_member_admin(
     norm_email = normalize_email(email)
     existing = db.execute(select(User).where(User.email == norm_email)).scalar_one_or_none()
     now = datetime.now(UTC)
+    dev_invite_url: str | None = None
     if existing is not None:
         dup = db.execute(
             select(CompanyMember).where(
@@ -289,7 +290,19 @@ def invite_company_member_admin(
         if dup is not None:
             raise AppError("ALREADY_MEMBER")
         user = existing
-        invite_url = f"{settings.public_app_base_url}/login"
+        if existing.status == UserStatus.INVITED:
+            dev_invite_url = issue_invite_link(
+                db,
+                settings=settings,
+                email_provider=email_provider,
+                user_id=user.id,
+                email=norm_email,
+            )
+        else:
+            email_provider.send_invite(
+                email=norm_email,
+                invite_url=f"{settings.public_app_base_url}/login",
+            )
     else:
         user = User(
             id=uuid.uuid4(),
@@ -301,10 +314,13 @@ def invite_company_member_admin(
         )
         db.add(user)
         db.flush()
-        raw_tok = create_password_token(
-            db, settings=settings, user_id=user.id, purpose=PasswordTokenPurpose.INVITE
+        dev_invite_url = issue_invite_link(
+            db,
+            settings=settings,
+            email_provider=email_provider,
+            user_id=user.id,
+            email=norm_email,
         )
-        invite_url = f"{settings.public_app_base_url}/reset-password?token={raw_tok}"
 
     db.add(
         CompanyMember(
@@ -326,7 +342,7 @@ def invite_company_member_admin(
         reason=clean_reason,
     )
     db.flush()
-    email_provider.send_invite(email=norm_email, invite_url=invite_url)
+    return dev_invite_url
 
 
 def list_staff_admin(
@@ -370,7 +386,7 @@ def invite_or_promote_staff_admin(
     phone: str | None,
     platform_role: PlatformRole,
     reason: str,
-) -> User:
+) -> tuple[User, str | None]:
     """Create/invite or promote internal platform staff (`SUPER_ADMIN` only) (§9.23)."""
     clean_reason = _require_reason(reason)
     if platform_role == PlatformRole.NONE:
@@ -390,6 +406,7 @@ def invite_or_promote_staff_admin(
     now = datetime.now(UTC)
 
     user = db.execute(select(User).where(User.email == norm_email)).scalar_one_or_none()
+    dev_invite_url: str | None = None
     if user is None:
         user = User(
             id=uuid.uuid4(),
@@ -402,12 +419,12 @@ def invite_or_promote_staff_admin(
         )
         db.add(user)
         db.flush()
-        raw_tok = create_password_token(
-            db, settings=settings, user_id=user.id, purpose=PasswordTokenPurpose.INVITE
-        )
-        email_provider.send_invite(
+        dev_invite_url = issue_invite_link(
+            db,
+            settings=settings,
+            email_provider=email_provider,
+            user_id=user.id,
             email=norm_email,
-            invite_url=f"{settings.public_app_base_url}/reset-password?token={raw_tok}",
         )
         prev_role = PlatformRole.NONE.value
     else:
@@ -432,7 +449,7 @@ def invite_or_promote_staff_admin(
     )
     db.flush()
     invalidate_auth_cache(cache, user_id=user.id, company_id=None)
-    return user
+    return user, dev_invite_url
 
 
 def update_staff_admin(

@@ -5,13 +5,14 @@ import {
   Callout,
   Card,
   DataTable,
+  DevInviteBanner,
   ReasonModal,
   type TableColumn,
 } from "../../components/ui";
 import { apiRequest } from "../../lib/api";
 import { TIER_LABELS, formatUtcTimestamp, type CompanyType } from "../../lib/format";
 import { extractProblemFeedback, type FormFeedback } from "../../lib/formErrors";
-import type { AdminCompanyItem, CompanyStatus, PageResponse } from "../../lib/types";
+import type { AdminCompanyItem, CompanyRole, CompanyStatus, PageResponse } from "../../lib/types";
 import { useAuth } from "../auth/AuthContext";
 import { AdminLayout } from "./AdminLayout";
 
@@ -37,9 +38,18 @@ export function AdminCompaniesPage() {
   const [newState, setNewState] = useState("");
   const [newGstin, setNewGstin] = useState("");
   const [newAdminEmail, setNewAdminEmail] = useState("");
+  const [newAdminPhone, setNewAdminPhone] = useState("");
   const [newReason, setNewReason] = useState("");
   const [createFeedback, setCreateFeedback] = useState<FormFeedback | null>(null);
   const [creating, setCreating] = useState(false);
+
+  const [inviteTargetCompany, setInviteTargetCompany] = useState<AdminCompanyItem | null>(null);
+  const [memberEmail, setMemberEmail] = useState("");
+  const [memberRole, setMemberRole] = useState<CompanyRole>("COMPANY_ADMIN");
+  const [memberReason, setMemberReason] = useState("");
+  const [invitingMember, setInvitingMember] = useState(false);
+
+  const [devInviteUrl, setDevInviteUrl] = useState<string | null>(null);
 
   const [showClearRejected, setShowClearRejected] = useState(false);
   const [clearBrandId, setClearBrandId] = useState("");
@@ -90,15 +100,18 @@ export function AdminCompaniesPage() {
           state: newState.trim() || null,
           gstin: newGstin.trim() ? newGstin.trim().toUpperCase() : null,
           admin_email: newAdminEmail.trim() || null,
+          admin_phone: newAdminPhone.trim() || null,
           reason: newReason.trim(),
         },
       });
       setSuccessMsg(`Created company "${created.name}" (${TIER_LABELS[created.type]}).`);
+      setDevInviteUrl(created.dev_invite_url ?? null);
       setNewName("");
       setNewCity("");
       setNewState("");
       setNewGstin("");
       setNewAdminEmail("");
+      setNewAdminPhone("");
       setNewReason("");
       setShowCreate(false);
       await loadCompanies();
@@ -106,6 +119,38 @@ export function AdminCompaniesPage() {
       setCreateFeedback(extractProblemFeedback(err));
     } finally {
       setCreating(false);
+    }
+  }
+
+  async function handleInviteCompanyMember(ev: FormEvent) {
+    ev.preventDefault();
+    if (!inviteTargetCompany) return;
+    setInvitingMember(true);
+    setErrorMsg(null);
+    setSuccessMsg(null);
+    try {
+      const res = await apiRequest<{ email: string; role: CompanyRole; dev_invite_url?: string }>(
+        `/api/v1/admin/companies/${inviteTargetCompany.id}/members`,
+        {
+          method: "POST",
+          body: {
+            email: memberEmail.trim(),
+            role: memberRole,
+            reason: memberReason.trim(),
+          },
+        },
+      );
+      setSuccessMsg(
+        `Invited ${res.email} (${res.role}) to "${inviteTargetCompany.name}".`,
+      );
+      setDevInviteUrl(res.dev_invite_url ?? null);
+      setInviteTargetCompany(null);
+      setMemberEmail("");
+      setMemberReason("");
+    } catch (err) {
+      setErrorMsg(extractProblemFeedback(err).banner);
+    } finally {
+      setInvitingMember(false);
     }
   }
 
@@ -198,6 +243,18 @@ export function AdminCompaniesPage() {
       render: (row) =>
         canMutate ? (
           <div className="row-actions">
+            <Button
+              variant="line"
+              size="sm"
+              onClick={() => {
+                setInviteTargetCompany(row);
+                setMemberEmail("");
+                setMemberRole("COMPANY_ADMIN");
+                setMemberReason("");
+              }}
+            >
+              Invite Member
+            </Button>
             {row.status === "ACTIVE" ? (
               <Button
                 variant="danger"
@@ -250,6 +307,68 @@ export function AdminCompaniesPage() {
         <Callout title="Success" tone="ok">
           <p>{successMsg}</p>
         </Callout>
+      )}
+      <DevInviteBanner
+        inviteUrl={devInviteUrl}
+        label="Dev Mode Invite Activation Link"
+        onDismiss={() => setDevInviteUrl(null)}
+      />
+
+      {inviteTargetCompany && canMutate && (
+        <Card className="mt-16">
+          <h3>Invite Member to {inviteTargetCompany.name}</h3>
+          <form onSubmit={handleInviteCompanyMember}>
+            <div className="form-grid">
+              <div className="field">
+                <label htmlFor="adm-inv-email">
+                  Member Email <span className="req">*</span>
+                </label>
+                <input
+                  id="adm-inv-email"
+                  type="email"
+                  value={memberEmail}
+                  onChange={(e) => setMemberEmail(e.target.value)}
+                  placeholder="operator@company.example"
+                  required
+                />
+              </div>
+              <div className="field">
+                <label htmlFor="adm-inv-role">
+                  Role <span className="req">*</span>
+                </label>
+                <select
+                  id="adm-inv-role"
+                  value={memberRole}
+                  onChange={(e) => setMemberRole(e.target.value as CompanyRole)}
+                >
+                  <option value="COMPANY_ADMIN">COMPANY_ADMIN</option>
+                  <option value="MANAGER">MANAGER</option>
+                  <option value="STAFF">STAFF</option>
+                </select>
+              </div>
+              <div className="field full">
+                <label htmlFor="adm-inv-reason">
+                  Audit Reason <span className="req">*</span>
+                </label>
+                <input
+                  id="adm-inv-reason"
+                  value={memberReason}
+                  onChange={(e) => setMemberReason(e.target.value)}
+                  placeholder="Initial admin onboarding"
+                  required
+                />
+              </div>
+            </div>
+            <div className="row-actions">
+              <Button type="submit" variant="pri" disabled={invitingMember}>
+                {invitingMember ? "Inviting..." : "Send Member Invite"}
+              </Button>
+              <Button variant="line" onClick={() => setInviteTargetCompany(null)}>
+                Cancel
+              </Button>
+            </div>
+          </form>
+        </Card>
       )}
 
       {showCreate && canMutate && (
@@ -317,7 +436,16 @@ export function AdminCompaniesPage() {
                   placeholder="admin@company.example"
                 />
               </div>
-              <div className="field full">
+              <div className="field">
+                <label htmlFor="co-admin-phone">Initial Admin Phone (Optional E.164)</label>
+                <input
+                  id="co-admin-phone"
+                  value={newAdminPhone}
+                  onChange={(e) => setNewAdminPhone(e.target.value)}
+                  placeholder="+919820001234"
+                />
+              </div>
+              <div className="field">
                 <label htmlFor="co-reason">
                   Audit Reason <span className="req">*</span>
                 </label>

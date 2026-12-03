@@ -28,7 +28,6 @@ from productensure.models.enums import (
     CompanyType,
     OtpPurpose,
     PartnerLinkStatus,
-    PasswordTokenPurpose,
     PlatformRole,
     UserStatus,
 )
@@ -43,7 +42,7 @@ from productensure.repositories.tenancy_repo import PartnerRepository
 from productensure.services.audit import record_audit_log
 from productensure.services.auth import (
     LoginOutcome,
-    create_password_token,
+    issue_invite_link,
     resolve_login_session,
 )
 from productensure.services.notifications import EmailProvider, SMSProvider
@@ -174,7 +173,7 @@ def _resolve_or_create_partner_entity(
     contact_email: str | None,
     contact_phone: str | None,
     activate_user_immediately: bool,
-) -> tuple[Company, User]:
+) -> tuple[Company, User, str | None]:
     """Deduplicate business by GSTIN or contact phone/email to preserve one account per shop."""
     norm_gstin = normalize_gstin(gstin)
     norm_phone = normalize_e164_phone(contact_phone) if contact_phone else None
@@ -247,6 +246,7 @@ def _resolve_or_create_partner_entity(
         db.add(company)
         db.flush()
 
+    dev_invite_url: str | None = None
     if matched_user is None:
         if not norm_email and not norm_phone:
             raise AppError(
@@ -266,12 +266,12 @@ def _resolve_or_create_partner_entity(
         db.add(matched_user)
         db.flush()
         if norm_email and not activate_user_immediately:
-            raw_tok = create_password_token(
-                db, settings=settings, user_id=matched_user.id, purpose=PasswordTokenPurpose.INVITE
-            )
-            email_provider.send_invite(
+            dev_invite_url = issue_invite_link(
+                db,
+                settings=settings,
+                email_provider=email_provider,
+                user_id=matched_user.id,
                 email=norm_email,
-                invite_url=f"{settings.public_app_base_url}/reset-password?token={raw_tok}",
             )
     elif activate_user_immediately and matched_user.status == UserStatus.INVITED:
         matched_user.status = UserStatus.ACTIVE
@@ -294,7 +294,7 @@ def _resolve_or_create_partner_entity(
         )
         db.flush()
 
-    return company, matched_user
+    return company, matched_user, dev_invite_url
 
 
 def _validate_target_tier_for_partner_add(
@@ -343,7 +343,7 @@ def add_partner_for_brand(
     state: str | None,
     contact_email: str | None,
     contact_phone: str | None,
-) -> tuple[PartnerBrandLink, Company]:
+) -> tuple[PartnerBrandLink, Company, str | None]:
     """Add downstream partner (`ACTIVE` if Mfr, `PENDING_APPROVAL` if Dst/Sup) (§2.7)."""
     _validate_target_tier_for_partner_add(ctx.company_type, partner_type)
 
@@ -364,7 +364,7 @@ def add_partner_for_brand(
         resolved_brand_id = brand_company_id
         initial_status = PartnerLinkStatus.PENDING_APPROVAL
 
-    partner_company, _ = _resolve_or_create_partner_entity(
+    partner_company, _, dev_invite_url = _resolve_or_create_partner_entity(
         db,
         settings=settings,
         email_provider=email_provider,
@@ -407,7 +407,7 @@ def add_partner_for_brand(
     )
     db.add(link)
     db.flush()
-    return link, partner_company
+    return link, partner_company, dev_invite_url
 
 
 def approve_partner_link(
@@ -721,7 +721,7 @@ def complete_retailer_onboarding(
     if not verified_phone:
         raise AppError("OTP_EXPIRED")
 
-    company, user = _resolve_or_create_partner_entity(
+    company, user, _ = _resolve_or_create_partner_entity(
         db,
         settings=settings,
         email_provider=email_provider,

@@ -5,6 +5,7 @@ import {
   Callout,
   Card,
   DataTable,
+  DevInviteBanner,
   ReasonModal,
   type TableColumn,
 } from "../../components/ui";
@@ -27,6 +28,7 @@ export function AdminStaffPage() {
   const [nextCursor, setNextCursor] = useState<string | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [successMsg, setSuccessMsg] = useState<string | null>(null);
+  const [devInviteUrl, setDevInviteUrl] = useState<string | null>(null);
 
   const [email, setEmail] = useState("");
   const [phone, setPhone] = useState("");
@@ -71,6 +73,7 @@ export function AdminStaffPage() {
         },
       });
       setSuccessMsg(`Invited / promoted ${created.email} as ${created.platform_role}.`);
+      setDevInviteUrl(created.dev_invite_url ?? null);
       setEmail("");
       setPhone("");
       setReason("");
@@ -195,6 +198,11 @@ export function AdminStaffPage() {
           <p>{successMsg}</p>
         </Callout>
       )}
+      <DevInviteBanner
+        inviteUrl={devInviteUrl}
+        label="Dev Mode Staff Invite Link"
+        onDismiss={() => setDevInviteUrl(null)}
+      />
 
       <Card>
         <h3>Invite or Promote Platform Staff</h3>

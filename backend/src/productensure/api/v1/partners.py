@@ -174,7 +174,7 @@ async def add_partner_route(
     """Create or link downstream partner with GSTIN/contact deduplication [I] (§2.7)."""
 
     def _action() -> tuple[int, dict[str, object]]:
-        link, partner = add_partner_for_brand(
+        link, partner, dev_invite_url = add_partner_for_brand(
             db,
             ctx,
             settings=settings,
@@ -188,7 +188,10 @@ async def add_partner_route(
             contact_email=body.contact_email,
             contact_phone=body.contact_phone,
         )
-        return 201, _serialize_partner_link(link, partner).model_dump(mode="json")
+        payload = _serialize_partner_link(link, partner).model_dump(mode="json")
+        if dev_invite_url is not None:
+            payload["dev_invite_url"] = dev_invite_url
+        return 201, payload
 
     return await execute_idempotent(
         request,

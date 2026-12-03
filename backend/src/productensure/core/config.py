@@ -119,6 +119,11 @@ class Settings(BaseSettings):
         )
 
     @property
+    def should_expose_dev_invite_url(self) -> bool:
+        """Return True ONLY when running in dev with DEV_EXPOSE_OTP enabled."""
+        return self.environment == "dev" and self.dev_expose_otp
+
+    @property
     def sync_app_database_url(self) -> str:
         """Normalize SQLAlchemy psycopg URL for runtime pe_app connections."""
         return self.database_url

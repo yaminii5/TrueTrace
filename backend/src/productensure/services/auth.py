@@ -39,7 +39,7 @@ from productensure.models.enums import (
 )
 from productensure.models.tenancy import Company, CompanyMember
 from productensure.services.audit import record_audit_log
-from productensure.services.notifications import EmailProvider, SMSProvider
+from productensure.services.notifications import EmailProvider, SMSProvider, expose_dev_url
 from productensure.services.otp import (
     OtpDispatchResult,
     issue_otp_challenge,
@@ -541,6 +541,23 @@ def create_password_token(
     )
     db.flush()
     return raw
+
+
+def issue_invite_link(
+    db: Session,
+    *,
+    settings: Settings,
+    email_provider: EmailProvider,
+    user_id: uuid.UUID,
+    email: str,
+) -> str | None:
+    """Mint 7-day INVITE token, send invite URL, and return dev preview URL when enabled."""
+    raw_tok = create_password_token(
+        db, settings=settings, user_id=user_id, purpose=PasswordTokenPurpose.INVITE
+    )
+    invite_url = f"{settings.public_app_base_url}/reset-password?token={raw_tok}"
+    email_provider.send_invite(email=email, invite_url=invite_url)
+    return expose_dev_url(settings, email_provider, invite_url)
 
 
 def request_password_reset(

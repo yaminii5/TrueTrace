@@ -101,7 +101,7 @@ class ConsoleEmailProvider:
 
     def send_invite(self, *, email: str, invite_url: str) -> None:
         with self._lock:
-            self._last_links[email] = invite_url
+            self._last_links[email.strip().lower()] = invite_url
         logger.info(
             "ConsoleEmailProvider invite link generated",
             extra={"extra_data": {"email": email, "invite_url": invite_url}},
@@ -109,7 +109,7 @@ class ConsoleEmailProvider:
 
     def send_password_reset(self, *, email: str, reset_url: str) -> None:
         with self._lock:
-            self._last_links[email] = reset_url
+            self._last_links[email.strip().lower()] = reset_url
         logger.info(
             "ConsoleEmailProvider reset link generated",
             extra={"extra_data": {"email": email, "reset_url": reset_url}},
@@ -122,6 +122,19 @@ class ConsoleEmailProvider:
     def clear(self) -> None:
         with self._lock:
             self._last_links.clear()
+
+
+def expose_dev_url(
+    settings: Settings, email_provider: EmailProvider, url: str | None
+) -> str | None:
+    """Return generated invite URL only in dev with ConsoleEmailProvider & DEV_EXPOSE_OTP=true."""
+    if (
+        url is not None
+        and settings.should_expose_dev_invite_url
+        and isinstance(email_provider, ConsoleEmailProvider)
+    ):
+        return url
+    return None
 
 
 _console_sms = ConsoleSMSProvider()

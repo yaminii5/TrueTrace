@@ -77,7 +77,7 @@ async def invite_member_route(
     """Invite or attach a user to the active company [I] (COMPANY_ADMIN only, §2.2)."""
 
     def _action() -> tuple[int, dict[str, object]]:
-        invite_company_member(
+        dev_invite_url = invite_company_member(
             db,
             ctx,
             settings=settings,
@@ -85,7 +85,11 @@ async def invite_member_route(
             email=body.email,
             role=body.role,
         )
-        out = InviteMemberResponse(email=body.email.strip().lower(), role=body.role)
+        out = InviteMemberResponse(
+            email=body.email.strip().lower(),
+            role=body.role,
+            dev_invite_url=dev_invite_url,
+        )
         return 202, out.model_dump(mode="json")
 
     return await execute_idempotent(

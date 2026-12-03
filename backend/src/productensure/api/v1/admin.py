@@ -108,7 +108,7 @@ async def admin_create_company(
     """Create ACTIVE company and invite first COMPANY_ADMIN [I] (§9.2)."""
 
     def _action() -> tuple[int, dict[str, object]]:
-        company = create_company_admin(
+        company, dev_invite_url = create_company_admin(
             db,
             actor,
             settings=settings,
@@ -123,7 +123,10 @@ async def admin_create_company(
             admin_phone=body.admin_phone,
             reason=body.reason,
         )
-        return 201, AdminCompanyItem.model_validate(company).model_dump(mode="json")
+        payload = AdminCompanyItem.model_validate(company).model_dump(mode="json")
+        if dev_invite_url is not None:
+            payload["dev_invite_url"] = dev_invite_url
+        return 201, payload
 
     return await execute_idempotent(
         request,
@@ -232,7 +235,7 @@ async def admin_invite_company_member(
     """Admin invites/adds a member to a specific company [I] (§9.6)."""
 
     def _action() -> tuple[int, dict[str, object]]:
-        invite_company_member_admin(
+        dev_invite_url = invite_company_member_admin(
             db,
             actor,
             settings=settings,
@@ -242,7 +245,10 @@ async def admin_invite_company_member(
             role=body.role,
             reason=body.reason,
         )
-        return 202, {"email": body.email.strip().lower(), "role": body.role.value}
+        out: dict[str, object] = {"email": body.email.strip().lower(), "role": body.role.value}
+        if dev_invite_url is not None:
+            out["dev_invite_url"] = dev_invite_url
+        return 202, out
 
     return await execute_idempotent(
         request,
@@ -323,7 +329,7 @@ async def admin_create_staff(
     """Invite or promote internal platform staff (SUPER_ADMIN only) [I] (§9.23)."""
 
     def _action() -> tuple[int, dict[str, object]]:
-        user = invite_or_promote_staff_admin(
+        user, dev_invite_url = invite_or_promote_staff_admin(
             db,
             actor,
             settings=settings,
@@ -334,7 +340,10 @@ async def admin_create_staff(
             platform_role=body.platform_role,
             reason=body.reason,
         )
-        return 202, AdminStaffItem.model_validate(user).model_dump(mode="json")
+        payload = AdminStaffItem.model_validate(user).model_dump(mode="json")
+        if dev_invite_url is not None:
+            payload["dev_invite_url"] = dev_invite_url
+        return 202, payload
 
     return await execute_idempotent(
         request,
