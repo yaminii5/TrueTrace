@@ -5,6 +5,7 @@ from fastapi.middleware.cors import CORSMiddleware
 
 from productensure import __version__
 from productensure.api.ops import router as ops_router
+from productensure.api.v1 import v1_router
 from productensure.core.config import get_settings
 from productensure.core.errors import register_exception_handlers
 from productensure.core.logging import configure_logging
@@ -25,7 +26,7 @@ def create_app() -> FastAPI:
 
     application.add_middleware(
         CORSMiddleware,
-        allow_origins=[settings.allowed_b2b_origin],
+        allow_origins=settings.allowed_b2b_origins,
         allow_credentials=True,
         allow_methods=["GET", "POST", "PATCH", "DELETE", "OPTIONS"],
         allow_headers=["Authorization", "Content-Type", "Idempotency-Key"],
@@ -40,6 +41,7 @@ def create_app() -> FastAPI:
 
     register_exception_handlers(application)
     application.include_router(ops_router)
+    application.include_router(v1_router)
     return application
 
 

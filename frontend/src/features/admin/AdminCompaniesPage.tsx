@@ -1,0 +1,466 @@
+import { useCallback, useEffect, useState, type FormEvent } from "react";
+import {
+  Badge,
+  Button,
+  Callout,
+  Card,
+  DataTable,
+  ReasonModal,
+  type TableColumn,
+} from "../../components/ui";
+import { apiRequest } from "../../lib/api";
+import { TIER_LABELS, formatUtcTimestamp, type CompanyType } from "../../lib/format";
+import { extractProblemFeedback, type FormFeedback } from "../../lib/formErrors";
+import type { AdminCompanyItem, CompanyStatus, PageResponse } from "../../lib/types";
+import { useAuth } from "../auth/AuthContext";
+import { AdminLayout } from "./AdminLayout";
+
+type StatusAction = { company: AdminCompanyItem; target: "SUSPENDED" | "ACTIVE" } | null;
+
+export function AdminCompaniesPage() {
+  const { me } = useAuth();
+  const canMutate =
+    me?.user.platform_role === "SUPER_ADMIN" || me?.user.platform_role === "PLATFORM_OPS";
+
+  const [items, setItems] = useState<AdminCompanyItem[]>([]);
+  const [nextCursor, setNextCursor] = useState<string | null>(null);
+  const [filterType, setFilterType] = useState<string>("");
+  const [filterStatus, setFilterStatus] = useState<string>("");
+  const [searchQ, setSearchQ] = useState<string>("");
+  const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [successMsg, setSuccessMsg] = useState<string | null>(null);
+
+  const [showCreate, setShowCreate] = useState(false);
+  const [newName, setNewName] = useState("");
+  const [newType, setNewType] = useState<CompanyType>("MANUFACTURER");
+  const [newCity, setNewCity] = useState("");
+  const [newState, setNewState] = useState("");
+  const [newGstin, setNewGstin] = useState("");
+  const [newAdminEmail, setNewAdminEmail] = useState("");
+  const [newReason, setNewReason] = useState("");
+  const [createFeedback, setCreateFeedback] = useState<FormFeedback | null>(null);
+  const [creating, setCreating] = useState(false);
+
+  const [showClearRejected, setShowClearRejected] = useState(false);
+  const [clearBrandId, setClearBrandId] = useState("");
+  const [clearPartnerId, setClearPartnerId] = useState("");
+  const [clearReason, setClearReason] = useState("");
+  const [clearing, setClearing] = useState(false);
+
+  const [statusModal, setStatusModal] = useState<StatusAction>(null);
+
+  const loadCompanies = useCallback(
+    async (cursor?: string) => {
+      setErrorMsg(null);
+      const params = new URLSearchParams({ limit: "20" });
+      if (filterType) params.set("type", filterType);
+      if (filterStatus) params.set("status", filterStatus);
+      if (searchQ.trim()) params.set("q", searchQ.trim());
+      if (cursor) params.set("cursor", cursor);
+
+      try {
+        const res = await apiRequest<PageResponse<AdminCompanyItem>>(
+          `/api/v1/admin/companies?${params.toString()}`,
+        );
+        setItems((prev) => (cursor ? [...prev, ...res.items] : res.items));
+        setNextCursor(res.next_cursor);
+      } catch (err) {
+        setErrorMsg(extractProblemFeedback(err).banner);
+      }
+    },
+    [filterStatus, filterType, searchQ],
+  );
+
+  useEffect(() => {
+    void loadCompanies();
+  }, [loadCompanies]);
+
+  async function handleCreateCompany(ev: FormEvent) {
+    ev.preventDefault();
+    setCreating(true);
+    setCreateFeedback(null);
+    setSuccessMsg(null);
+    try {
+      const created = await apiRequest<AdminCompanyItem>("/api/v1/admin/companies", {
+        method: "POST",
+        body: {
+          name: newName.trim(),
+          type: newType,
+          city: newCity.trim() || null,
+          state: newState.trim() || null,
+          gstin: newGstin.trim() ? newGstin.trim().toUpperCase() : null,
+          admin_email: newAdminEmail.trim() || null,
+          reason: newReason.trim(),
+        },
+      });
+      setSuccessMsg(`Created company "${created.name}" (${TIER_LABELS[created.type]}).`);
+      setNewName("");
+      setNewCity("");
+      setNewState("");
+      setNewGstin("");
+      setNewAdminEmail("");
+      setNewReason("");
+      setShowCreate(false);
+      await loadCompanies();
+    } catch (err) {
+      setCreateFeedback(extractProblemFeedback(err));
+    } finally {
+      setCreating(false);
+    }
+  }
+
+  async function handleClearRejected(ev: FormEvent) {
+    ev.preventDefault();
+    setClearing(true);
+    setErrorMsg(null);
+    setSuccessMsg(null);
+    try {
+      await apiRequest(
+        `/api/v1/admin/companies/${clearBrandId.trim()}/partners/${clearPartnerId.trim()}/clear-rejected`,
+        {
+          method: "POST",
+          body: { reason: clearReason.trim() },
+        },
+      );
+      setSuccessMsg("Cleared rejected partner brand link. The partner can be re-invited.");
+      setClearPartnerId("");
+      setClearReason("");
+      setShowClearRejected(false);
+    } catch (err) {
+      setErrorMsg(extractProblemFeedback(err).banner);
+    } finally {
+      setClearing(false);
+    }
+  }
+
+  async function confirmStatusChange(reason: string) {
+    if (!statusModal) return;
+    const action = statusModal.target === "SUSPENDED" ? "suspend" : "reactivate";
+    const updated = await apiRequest<AdminCompanyItem>(
+      `/api/v1/admin/companies/${statusModal.company.id}/${action}`,
+      {
+        method: "POST",
+        body: { reason },
+      },
+    );
+    setItems((prev) => prev.map((row) => (row.id === updated.id ? updated : row)));
+    setSuccessMsg(
+      `Company "${updated.name}" is now ${updated.status}.`,
+    );
+    setStatusModal(null);
+  }
+
+  const columns: TableColumn<AdminCompanyItem>[] = [
+    {
+      key: "name",
+      header: "Company",
+      render: (row) => (
+        <div>
+          <strong>{row.name}</strong>
+          <div className="mono muted" style={{ fontSize: 11 }}>
+            {row.id}
+          </div>
+        </div>
+      ),
+    },
+    {
+      key: "type",
+      header: "Tier",
+      render: (row) => <Badge tone="info">{TIER_LABELS[row.type]}</Badge>,
+    },
+    {
+      key: "gstin",
+      header: "GSTIN",
+      render: (row) => <span className="mono">{row.gstin ?? "—"}</span>,
+    },
+    {
+      key: "location",
+      header: "Location",
+      render: (row) => [row.city, row.state].filter(Boolean).join(", ") || "—",
+    },
+    {
+      key: "status",
+      header: "Status",
+      render: (row) => (
+        <Badge tone={row.status === "ACTIVE" ? "ok" : "bad"} dot>
+          {row.status}
+        </Badge>
+      ),
+    },
+    {
+      key: "created",
+      header: "Created",
+      render: (row) => formatUtcTimestamp(row.created_at),
+    },
+    {
+      key: "actions",
+      header: "Actions",
+      render: (row) =>
+        canMutate ? (
+          <div className="row-actions">
+            {row.status === "ACTIVE" ? (
+              <Button
+                variant="danger"
+                size="sm"
+                onClick={() => setStatusModal({ company: row, target: "SUSPENDED" })}
+              >
+                Suspend
+              </Button>
+            ) : (
+              <Button
+                variant="pri"
+                size="sm"
+                onClick={() => setStatusModal({ company: row, target: "ACTIVE" })}
+              >
+                Reactivate
+              </Button>
+            )}
+          </div>
+        ) : (
+          <span className="muted">Read-only</span>
+        ),
+    },
+  ];
+
+  return (
+    <AdminLayout title="Companies" crumb="Admin / Companies">
+      <div className="page-head">
+        <div>
+          <h1>Registered Companies</h1>
+          <p>Global kill-switches revoke all company sessions and enforce 403 read-only protection.</p>
+        </div>
+        {canMutate && (
+          <div className="row-actions">
+            <Button variant="line" onClick={() => setShowClearRejected((v) => !v)}>
+              {showClearRejected ? "Close Override" : "Clear Rejected Link"}
+            </Button>
+            <Button variant="pri" onClick={() => setShowCreate((v) => !v)}>
+              {showCreate ? "Close Form" : "+ Create Company"}
+            </Button>
+          </div>
+        )}
+      </div>
+
+      {errorMsg && (
+        <Callout title="Request Error" tone="bad">
+          <p>{errorMsg}</p>
+        </Callout>
+      )}
+      {successMsg && (
+        <Callout title="Success" tone="ok">
+          <p>{successMsg}</p>
+        </Callout>
+      )}
+
+      {showCreate && canMutate && (
+        <Card className="mt-16" >
+          <h3>Create B2B Company &amp; Initial Admin</h3>
+          {createFeedback && (
+            <Callout title="Creation Failed" tone="bad">
+              <p>{createFeedback.banner}</p>
+            </Callout>
+          )}
+          <form onSubmit={handleCreateCompany}>
+            <div className="form-grid">
+              <div className="field">
+                <label htmlFor="co-name">
+                  Company Name <span className="req">*</span>
+                </label>
+                <input
+                  id="co-name"
+                  value={newName}
+                  onChange={(e) => setNewName(e.target.value)}
+                  placeholder="Acme Pharma Pvt Ltd"
+                  required
+                />
+              </div>
+              <div className="field">
+                <label htmlFor="co-type">
+                  Supply Chain Tier <span className="req">*</span>
+                </label>
+                <select
+                  id="co-type"
+                  value={newType}
+                  onChange={(e) => setNewType(e.target.value as CompanyType)}
+                >
+                  <option value="MANUFACTURER">Manufacturer</option>
+                  <option value="DISTRIBUTOR">Distributor</option>
+                  <option value="SUPPLIER">Supplier</option>
+                  <option value="DEALER">Dealer</option>
+                  <option value="RETAILER">Retailer</option>
+                </select>
+              </div>
+              <div className="field">
+                <label htmlFor="co-city">City</label>
+                <input id="co-city" value={newCity} onChange={(e) => setNewCity(e.target.value)} />
+              </div>
+              <div className="field">
+                <label htmlFor="co-state">State</label>
+                <input id="co-state" value={newState} onChange={(e) => setNewState(e.target.value)} />
+              </div>
+              <div className="field">
+                <label htmlFor="co-gstin">GSTIN</label>
+                <input
+                  id="co-gstin"
+                  value={newGstin}
+                  onChange={(e) => setNewGstin(e.target.value.toUpperCase())}
+                  placeholder="27ABCDE1234F1Z5"
+                />
+              </div>
+              <div className="field">
+                <label htmlFor="co-admin-email">Initial Company Admin Email</label>
+                <input
+                  id="co-admin-email"
+                  type="email"
+                  value={newAdminEmail}
+                  onChange={(e) => setNewAdminEmail(e.target.value)}
+                  placeholder="admin@company.example"
+                />
+              </div>
+              <div className="field full">
+                <label htmlFor="co-reason">
+                  Audit Reason <span className="req">*</span>
+                </label>
+                <input
+                  id="co-reason"
+                  value={newReason}
+                  onChange={(e) => setNewReason(e.target.value)}
+                  placeholder="KYB verified manufacturer onboarding"
+                  required
+                />
+              </div>
+            </div>
+            <Button type="submit" variant="pri" disabled={creating}>
+              {creating ? "Creating..." : "Create Company"}
+            </Button>
+          </form>
+        </Card>
+      )}
+
+      {showClearRejected && canMutate && (
+        <Card className="mt-16">
+          <h3>Clear Terminal Rejected Brand Link</h3>
+          <p className="muted" style={{ marginBottom: 14 }}>
+            Only Platform Operations or Super Admin can clear a terminally REJECTED link so the
+            partner may be re-invited.
+          </p>
+          <form onSubmit={handleClearRejected}>
+            <div className="form-grid">
+              <div className="field">
+                <label htmlFor="clr-brand-id">
+                  Brand Manufacturer ID <span className="req">*</span>
+                </label>
+                <input
+                  id="clr-brand-id"
+                  value={clearBrandId}
+                  onChange={(e) => setClearBrandId(e.target.value)}
+                  placeholder="UUID of Manufacturer"
+                  required
+                />
+              </div>
+              <div className="field">
+                <label htmlFor="clr-partner-id">
+                  Partner Company ID <span className="req">*</span>
+                </label>
+                <input
+                  id="clr-partner-id"
+                  value={clearPartnerId}
+                  onChange={(e) => setClearPartnerId(e.target.value)}
+                  placeholder="UUID of Partner Company"
+                  required
+                />
+              </div>
+              <div className="field full">
+                <label htmlFor="clr-reason">
+                  Audit Reason <span className="req">*</span>
+                </label>
+                <input
+                  id="clr-reason"
+                  value={clearReason}
+                  onChange={(e) => setClearReason(e.target.value)}
+                  placeholder="Compliance dispute resolved per ticket"
+                  required
+                />
+              </div>
+            </div>
+            <Button type="submit" variant="gold" disabled={clearing}>
+              {clearing ? "Clearing..." : "Clear Rejected Link"}
+            </Button>
+          </form>
+        </Card>
+      )}
+
+      <Card flush className="mt-16">
+        <div className="card-body">
+          <div className="filter-bar">
+            <div className="field">
+              <label htmlFor="flt-search">Search Name / GSTIN</label>
+              <input
+                id="flt-search"
+                value={searchQ}
+                onChange={(e) => setSearchQ(e.target.value)}
+                placeholder="Search..."
+              />
+            </div>
+            <div className="field">
+              <label htmlFor="flt-type">Tier</label>
+              <select
+                id="flt-type"
+                value={filterType}
+                onChange={(e) => setFilterType(e.target.value)}
+              >
+                <option value="">All Tiers</option>
+                <option value="MANUFACTURER">Manufacturer</option>
+                <option value="DISTRIBUTOR">Distributor</option>
+                <option value="SUPPLIER">Supplier</option>
+                <option value="DEALER">Dealer</option>
+                <option value="RETAILER">Retailer</option>
+              </select>
+            </div>
+            <div className="field">
+              <label htmlFor="flt-status">Status</label>
+              <select
+                id="flt-status"
+                value={filterStatus}
+                onChange={(e) => setFilterStatus(e.target.value as CompanyStatus | "")}
+              >
+                <option value="">All Statuses</option>
+                <option value="ACTIVE">ACTIVE</option>
+                <option value="SUSPENDED">SUSPENDED</option>
+              </select>
+            </div>
+          </div>
+        </div>
+        <DataTable
+          columns={columns}
+          rows={items}
+          rowKey={(row) => row.id}
+          nextCursor={nextCursor}
+          onLoadMore={(c) => void loadCompanies(c)}
+          emptyText="No companies match the active filters."
+        />
+      </Card>
+
+      {statusModal && (
+        <ReasonModal
+          title={
+            statusModal.target === "SUSPENDED"
+              ? `Suspend ${statusModal.company.name}`
+              : `Reactivate ${statusModal.company.name}`
+          }
+          description={
+            statusModal.target === "SUSPENDED"
+              ? "Suspending this company revokes all active user refresh tokens immediately and locks write routes platform-wide."
+              : "Reactivating restores full write access to authorized company users."
+          }
+          confirmLabel={
+            statusModal.target === "SUSPENDED" ? "Confirm Global Suspend" : "Confirm Reactivate"
+          }
+          confirmVariant={statusModal.target === "SUSPENDED" ? "danger" : "pri"}
+          onCancel={() => setStatusModal(null)}
+          onConfirm={confirmStatusChange}
+        />
+      )}
+    </AdminLayout>
+  );
+}

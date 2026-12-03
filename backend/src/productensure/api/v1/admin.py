@@ -1,0 +1,399 @@
+"""Platform admin routes (/api/v1/admin/*, platform tokens only, api-spec.md §9)."""
+
+import uuid
+from datetime import datetime
+from typing import Annotated
+
+from fastapi import APIRouter, Depends, Header, Query, Request, Response
+from sqlalchemy.orm import Session
+
+from productensure.core.cache import CacheBackend, get_cache_backend
+from productensure.core.config import Settings, get_settings
+from productensure.core.database import get_db
+from productensure.core.pagination import DEFAULT_PAGE_LIMIT, MAX_PAGE_LIMIT
+from productensure.core.tenancy import AuthenticatedActor, require_platform_admin
+from productensure.models.enums import CompanyStatus, CompanyType, PlatformRole
+from productensure.schemas.admin import (
+    AdminCompanyDetail,
+    AdminCompanyItem,
+    AdminInviteMemberRequest,
+    AdminReasonRequest,
+    AdminStaffItem,
+    AuditLogItem,
+    CreateCompanyAdminRequest,
+    CreateStaffRequest,
+    UpdateStaffRequest,
+)
+from productensure.schemas.common import PageResponse
+from productensure.services.admin import (
+    clear_rejected_partner_link_admin,
+    create_company_admin,
+    get_company_detail_admin,
+    invite_company_member_admin,
+    invite_or_promote_staff_admin,
+    list_audit_logs_admin,
+    list_companies_admin,
+    list_staff_admin,
+    set_company_status_admin,
+    update_staff_admin,
+)
+from productensure.services.idempotency import execute_idempotent
+from productensure.services.notifications import EmailProvider, get_email_provider
+
+router = APIRouter(prefix="/admin", tags=["admin"])
+
+ReadAdmin = Annotated[
+    AuthenticatedActor,
+    Depends(
+        require_platform_admin(
+            PlatformRole.SUPER_ADMIN,
+            PlatformRole.PLATFORM_OPS,
+            PlatformRole.FRAUD_ANALYST,
+            PlatformRole.SUPPORT,
+        )
+    ),
+]
+OpsAdmin = Annotated[
+    AuthenticatedActor,
+    Depends(require_platform_admin(PlatformRole.SUPER_ADMIN, PlatformRole.PLATFORM_OPS)),
+]
+SuperAdmin = Annotated[
+    AuthenticatedActor,
+    Depends(require_platform_admin(PlatformRole.SUPER_ADMIN)),
+]
+AuditAdmin = Annotated[
+    AuthenticatedActor,
+    Depends(require_platform_admin(PlatformRole.SUPER_ADMIN, PlatformRole.PLATFORM_OPS)),
+]
+
+
+@router.get("/companies", response_model=PageResponse[AdminCompanyItem])
+def admin_list_companies(
+    actor: ReadAdmin,
+    db: Annotated[Session, Depends(get_db)],
+    settings: Annotated[Settings, Depends(get_settings)],
+    company_type: Annotated[CompanyType | None, Query(alias="type")] = None,
+    status: CompanyStatus | None = None,
+    q: str | None = None,
+    cursor: str | None = None,
+    limit: Annotated[int, Query(ge=1, le=MAX_PAGE_LIMIT)] = DEFAULT_PAGE_LIMIT,
+) -> PageResponse[AdminCompanyItem]:
+    """List platform companies (§9.1)."""
+    items, next_cursor = list_companies_admin(
+        db,
+        actor,
+        settings=settings,
+        company_type=company_type,
+        status=status,
+        q=q,
+        limit=limit,
+        cursor=cursor,
+    )
+    return PageResponse(
+        items=[AdminCompanyItem.model_validate(c) for c in items],
+        next_cursor=next_cursor,
+    )
+
+
+@router.post("/companies", response_model=AdminCompanyItem, status_code=201)
+async def admin_create_company(
+    body: CreateCompanyAdminRequest,
+    request: Request,
+    actor: OpsAdmin,
+    db: Annotated[Session, Depends(get_db)],
+    settings: Annotated[Settings, Depends(get_settings)],
+    email_provider: Annotated[EmailProvider, Depends(get_email_provider)],
+    idempotency_key: Annotated[str | None, Header(alias="Idempotency-Key")] = None,
+) -> Response:
+    """Create ACTIVE company and invite first COMPANY_ADMIN [I] (§9.2)."""
+
+    def _action() -> tuple[int, dict[str, object]]:
+        company = create_company_admin(
+            db,
+            actor,
+            settings=settings,
+            email_provider=email_provider,
+            name=body.name,
+            company_type=body.type,
+            gstin=body.gstin,
+            primary_category_id=body.primary_category_id,
+            city=body.city,
+            state=body.state,
+            admin_email=body.admin_email,
+            admin_phone=body.admin_phone,
+            reason=body.reason,
+        )
+        return 201, AdminCompanyItem.model_validate(company).model_dump(mode="json")
+
+    return await execute_idempotent(
+        request,
+        db,
+        user_id=actor.user_id,
+        company_id=None,
+        idempotency_key_header=idempotency_key,
+        action=_action,
+        location_builder=lambda b: f"/api/v1/admin/companies/{b['id']}",
+    )
+
+
+@router.get("/companies/{company_id}", response_model=AdminCompanyDetail)
+def admin_get_company(
+    company_id: uuid.UUID,
+    actor: ReadAdmin,
+    db: Annotated[Session, Depends(get_db)],
+) -> AdminCompanyDetail:
+    """Get company detail with member & brand link summary (§9.3)."""
+    company, members, links = get_company_detail_admin(db, actor, company_id=company_id)
+    base = AdminCompanyItem.model_validate(company)
+    return AdminCompanyDetail(
+        **base.model_dump(),
+        member_count=members,
+        partner_link_count=links,
+    )
+
+
+@router.post("/companies/{company_id}/suspend", response_model=AdminCompanyItem)
+async def admin_suspend_company(
+    company_id: uuid.UUID,
+    body: AdminReasonRequest,
+    request: Request,
+    actor: OpsAdmin,
+    db: Annotated[Session, Depends(get_db)],
+    cache: Annotated[CacheBackend, Depends(get_cache_backend)],
+    idempotency_key: Annotated[str | None, Header(alias="Idempotency-Key")] = None,
+) -> Response:
+    """Global platform kill-switch suspending a company across all workspaces [I] (§9.4)."""
+
+    def _action() -> tuple[int, dict[str, object]]:
+        co = set_company_status_admin(
+            db,
+            actor,
+            cache=cache,
+            company_id=company_id,
+            target_status=CompanyStatus.SUSPENDED,
+            reason=body.reason,
+        )
+        return 200, AdminCompanyItem.model_validate(co).model_dump(mode="json")
+
+    return await execute_idempotent(
+        request,
+        db,
+        user_id=actor.user_id,
+        company_id=None,
+        idempotency_key_header=idempotency_key,
+        action=_action,
+    )
+
+
+@router.post("/companies/{company_id}/reactivate", response_model=AdminCompanyItem)
+async def admin_reactivate_company(
+    company_id: uuid.UUID,
+    body: AdminReasonRequest,
+    request: Request,
+    actor: OpsAdmin,
+    db: Annotated[Session, Depends(get_db)],
+    cache: Annotated[CacheBackend, Depends(get_cache_backend)],
+    idempotency_key: Annotated[str | None, Header(alias="Idempotency-Key")] = None,
+) -> Response:
+    """Reactivate globally suspended company [I] (§9.5)."""
+
+    def _action() -> tuple[int, dict[str, object]]:
+        co = set_company_status_admin(
+            db,
+            actor,
+            cache=cache,
+            company_id=company_id,
+            target_status=CompanyStatus.ACTIVE,
+            reason=body.reason,
+        )
+        return 200, AdminCompanyItem.model_validate(co).model_dump(mode="json")
+
+    return await execute_idempotent(
+        request,
+        db,
+        user_id=actor.user_id,
+        company_id=None,
+        idempotency_key_header=idempotency_key,
+        action=_action,
+    )
+
+
+@router.post("/companies/{company_id}/members", status_code=202)
+async def admin_invite_company_member(
+    company_id: uuid.UUID,
+    body: AdminInviteMemberRequest,
+    request: Request,
+    actor: OpsAdmin,
+    db: Annotated[Session, Depends(get_db)],
+    settings: Annotated[Settings, Depends(get_settings)],
+    email_provider: Annotated[EmailProvider, Depends(get_email_provider)],
+    idempotency_key: Annotated[str | None, Header(alias="Idempotency-Key")] = None,
+) -> Response:
+    """Admin invites/adds a member to a specific company [I] (§9.6)."""
+
+    def _action() -> tuple[int, dict[str, object]]:
+        invite_company_member_admin(
+            db,
+            actor,
+            settings=settings,
+            email_provider=email_provider,
+            company_id=company_id,
+            email=body.email,
+            role=body.role,
+            reason=body.reason,
+        )
+        return 202, {"email": body.email.strip().lower(), "role": body.role.value}
+
+    return await execute_idempotent(
+        request,
+        db,
+        user_id=actor.user_id,
+        company_id=None,
+        idempotency_key_header=idempotency_key,
+        action=_action,
+    )
+
+
+@router.post(
+    "/companies/{company_id}/partners/{partner_company_id}/clear-rejected",
+    status_code=200,
+)
+async def admin_clear_rejected_partner_link(
+    company_id: uuid.UUID,
+    partner_company_id: uuid.UUID,
+    body: AdminReasonRequest,
+    request: Request,
+    actor: OpsAdmin,
+    db: Annotated[Session, Depends(get_db)],
+    idempotency_key: Annotated[str | None, Header(alias="Idempotency-Key")] = None,
+) -> Response:
+    """Clear a terminally REJECTED brand link so the partner can be re-invited [I] (§9.25)."""
+
+    def _action() -> tuple[int, dict[str, object]]:
+        clear_rejected_partner_link_admin(
+            db,
+            actor,
+            company_id=company_id,
+            partner_company_id=partner_company_id,
+            reason=body.reason,
+        )
+        return 200, {
+            "cleared": True,
+            "brand_company_id": str(company_id),
+            "partner_company_id": str(partner_company_id),
+        }
+
+    return await execute_idempotent(
+        request,
+        db,
+        user_id=actor.user_id,
+        company_id=None,
+        idempotency_key_header=idempotency_key,
+        action=_action,
+    )
+
+
+@router.get("/staff", response_model=PageResponse[AdminStaffItem])
+def admin_list_staff(
+    actor: SuperAdmin,
+    db: Annotated[Session, Depends(get_db)],
+    settings: Annotated[Settings, Depends(get_settings)],
+    cursor: str | None = None,
+    limit: Annotated[int, Query(ge=1, le=MAX_PAGE_LIMIT)] = DEFAULT_PAGE_LIMIT,
+) -> PageResponse[AdminStaffItem]:
+    """List internal platform staff (SUPER_ADMIN only, §9.22)."""
+    items, next_cursor = list_staff_admin(db, actor, settings=settings, limit=limit, cursor=cursor)
+    return PageResponse(
+        items=[AdminStaffItem.model_validate(u) for u in items],
+        next_cursor=next_cursor,
+    )
+
+
+@router.post("/staff", response_model=AdminStaffItem, status_code=202)
+async def admin_create_staff(
+    body: CreateStaffRequest,
+    request: Request,
+    actor: SuperAdmin,
+    db: Annotated[Session, Depends(get_db)],
+    settings: Annotated[Settings, Depends(get_settings)],
+    cache: Annotated[CacheBackend, Depends(get_cache_backend)],
+    email_provider: Annotated[EmailProvider, Depends(get_email_provider)],
+    idempotency_key: Annotated[str | None, Header(alias="Idempotency-Key")] = None,
+) -> Response:
+    """Invite or promote internal platform staff (SUPER_ADMIN only) [I] (§9.23)."""
+
+    def _action() -> tuple[int, dict[str, object]]:
+        user = invite_or_promote_staff_admin(
+            db,
+            actor,
+            settings=settings,
+            cache=cache,
+            email_provider=email_provider,
+            email=body.email,
+            phone=body.phone,
+            platform_role=body.platform_role,
+            reason=body.reason,
+        )
+        return 202, AdminStaffItem.model_validate(user).model_dump(mode="json")
+
+    return await execute_idempotent(
+        request,
+        db,
+        user_id=actor.user_id,
+        company_id=None,
+        idempotency_key_header=idempotency_key,
+        action=_action,
+    )
+
+
+@router.patch("/staff/{user_id}", response_model=AdminStaffItem)
+def admin_update_staff(
+    user_id: uuid.UUID,
+    body: UpdateStaffRequest,
+    actor: SuperAdmin,
+    db: Annotated[Session, Depends(get_db)],
+    cache: Annotated[CacheBackend, Depends(get_cache_backend)],
+) -> AdminStaffItem:
+    """Update platform staff role or status (SUPER_ADMIN only, §9.24)."""
+    user = update_staff_admin(
+        db,
+        actor,
+        cache=cache,
+        target_user_id=user_id,
+        platform_role=body.platform_role,
+        status=body.status,
+        reason=body.reason,
+    )
+    return AdminStaffItem.model_validate(user)
+
+
+@router.get("/audit-logs", response_model=PageResponse[AuditLogItem])
+def admin_list_audit_logs(
+    actor: AuditAdmin,
+    db: Annotated[Session, Depends(get_db)],
+    settings: Annotated[Settings, Depends(get_settings)],
+    company_id: uuid.UUID | None = None,
+    actor_user_id: uuid.UUID | None = None,
+    entity_type: str | None = None,
+    dt_from: Annotated[datetime | None, Query(alias="from")] = None,
+    dt_to: Annotated[datetime | None, Query(alias="to")] = None,
+    cursor: str | None = None,
+    limit: Annotated[int, Query(ge=1, le=MAX_PAGE_LIMIT)] = DEFAULT_PAGE_LIMIT,
+) -> PageResponse[AuditLogItem]:
+    """List immutable audit logs (§9.18)."""
+    items, next_cursor = list_audit_logs_admin(
+        db,
+        actor,
+        settings=settings,
+        company_id=company_id,
+        actor_user_id=actor_user_id,
+        entity_type=entity_type,
+        dt_from=dt_from,
+        dt_to=dt_to,
+        limit=limit,
+        cursor=cursor,
+    )
+    return PageResponse(
+        items=[AuditLogItem.model_validate(row) for row in items],
+        next_cursor=next_cursor,
+    )

@@ -1,0 +1,18 @@
+"""API v1 router aggregating auth, tenant, onboarding, and admin routes."""
+
+from fastapi import APIRouter
+
+from productensure.api.v1.admin import router as admin_router
+from productensure.api.v1.auth import root_auth_router
+from productensure.api.v1.auth import router as auth_router
+from productensure.api.v1.members import router as members_router
+from productensure.api.v1.onboarding import router as onboarding_router
+from productensure.api.v1.partners import router as partners_router
+
+v1_router = APIRouter(prefix="/api/v1")
+v1_router.include_router(auth_router)
+v1_router.include_router(root_auth_router)
+v1_router.include_router(members_router)
+v1_router.include_router(partners_router)
+v1_router.include_router(onboarding_router)
+v1_router.include_router(admin_router)

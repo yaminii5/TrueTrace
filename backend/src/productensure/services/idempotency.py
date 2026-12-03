@@ -257,3 +257,83 @@ def build_replay_response(
         headers=headers,
         media_type=media_type,
     )
+
+
+async def execute_idempotent(
+    request: Request,
+    db: Session,
+    *,
+    user_id: uuid.UUID,
+    company_id: uuid.UUID | None,
+    idempotency_key_header: str | None,
+    action: Callable[[], tuple[int, dict[str, Any] | list[Any] | None]],
+    location_builder: Callable[[dict[str, Any]], str] | None = None,
+) -> JSONResponse:
+    """Execute an [I] POST handler atomically inside one idempotency transaction.
+
+    Must only be invoked AFTER authentication, active-company membership, and
+    authorization checks have passed (api-spec §0.5).
+    """
+    idem_key = parse_idempotency_key(idempotency_key_header)
+    route = request.scope.get("route")
+    route_template = getattr(route, "path", request.url.path)
+    endpoint = f"{request.method.upper()} {route_template}"
+    req_hash = await build_request_fingerprint(request)
+
+    claim = claim_idempotency_key(
+        db,
+        user_id=user_id,
+        company_id=company_id,
+        endpoint=endpoint,
+        idempotency_key=idem_key,
+        request_hash=req_hash,
+    )
+    if claim.replay is not None:
+        db.rollback()
+        return build_replay_response(claim.replay, location_builder=location_builder)
+
+    assert claim.record_id is not None
+    record_id = claim.record_id
+
+    savepoint = db.begin_nested()
+    try:
+        status_code, body = action()
+        if savepoint.is_active:
+            savepoint.commit()
+    except AppError as exc:
+        if savepoint.is_active:
+            savepoint.rollback()
+        problem_body = exc.to_problem_dict(request.url.path)
+        complete_idempotency_key(
+            db,
+            record_id=record_id,
+            status_code=exc.spec.http_status,
+            response_body=problem_body,
+        )
+        db.commit()
+        return JSONResponse(
+            status_code=exc.spec.http_status,
+            content=problem_body,
+            headers=exc.headers,
+            media_type="application/problem+json",
+        )
+    except Exception:
+        if savepoint.is_active:
+            savepoint.rollback()
+        db.rollback()
+        abandon_idempotency_key(db, record_id=record_id)
+        db.commit()
+        raise
+
+    complete_idempotency_key(
+        db,
+        record_id=record_id,
+        status_code=status_code,
+        response_body=body,
+    )
+    db.commit()
+
+    headers: dict[str, str] = {}
+    if location_builder is not None and status_code in (201, 202) and isinstance(body, dict):
+        headers["Location"] = location_builder(body)
+    return JSONResponse(status_code=status_code, content=body, headers=headers)

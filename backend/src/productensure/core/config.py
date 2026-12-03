@@ -64,16 +64,17 @@ class Settings(BaseSettings):
     s3_secret_access_key: str = ""
 
     sms_provider: Literal["console", "msg91"] = "console"
+    dev_expose_otp: bool = False
     msg91_auth_key: str = ""
     msg91_sender_id: str = ""
     msg91_template_id_login: str = ""
     msg91_template_id_onboarding: str = ""
     msg91_template_id_fraud_report: str = ""
 
-    allowed_b2b_origin: str = "http://localhost:5173"
+    allowed_b2b_origin: str = "http://localhost:5173,http://127.0.0.1:5173"
     verify_origin: str = "http://127.0.0.1:8000"
     public_verify_base_url: str = "https://verify.productensure.com"
-    public_app_base_url: str = "http://localhost:5173"
+    public_app_base_url: str = "http://127.0.0.1:5173"
     cookie_secure: bool = False
 
     jwt_secret: str
@@ -102,6 +103,20 @@ class Settings(BaseSettings):
     scan_dedup_window_minutes: int = 10
     pdf_presigned_ttl_seconds: int = 300
     pdf_retention_days: int = 30
+
+    @property
+    def allowed_b2b_origins(self) -> list[str]:
+        """Parse comma-separated B2B frontend origins for CORS & Origin checks."""
+        return [o.strip() for o in self.allowed_b2b_origin.split(",") if o.strip()]
+
+    @property
+    def should_expose_dev_otp(self) -> bool:
+        """Return True ONLY when running in dev with explicit DEV_EXPOSE_OTP and console SMS."""
+        return (
+            self.environment == "dev"
+            and self.dev_expose_otp
+            and self.sms_provider == "console"
+        )
 
     @property
     def sync_app_database_url(self) -> str:
