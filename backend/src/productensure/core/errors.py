@@ -4,9 +4,10 @@ import logging
 from dataclasses import dataclass
 from typing import Any
 
-from fastapi import FastAPI, HTTPException, Request, status
+from fastapi import FastAPI, Request, status
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
+from starlette.exceptions import HTTPException as StarletteHTTPException
 
 logger = logging.getLogger(__name__)
 
@@ -490,8 +491,10 @@ def register_exception_handlers(app: FastAPI) -> None:
             media_type="application/problem+json",
         )
 
-    @app.exception_handler(HTTPException)
-    async def handle_http_exception(request: Request, exc: HTTPException) -> JSONResponse:
+    @app.exception_handler(StarletteHTTPException)
+    async def handle_http_exception(
+        request: Request, exc: StarletteHTTPException
+    ) -> JSONResponse:
         code = "NOT_FOUND" if exc.status_code == 404 else "INTERNAL"
         detail = ERROR_CATALOG[code].default_detail if code == "INTERNAL" else None
         app_err = AppError(code, detail=detail)

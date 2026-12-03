@@ -23,8 +23,18 @@ from productensure.services.idempotency import (
 )
 
 
-def test_readyz_and_metrics_endpoints() -> None:
+def test_ops_endpoints_and_problem_details() -> None:
     client = TestClient(create_app())
+
+    health = client.get("/healthz")
+    assert health.status_code == 200
+    assert health.json() == {"status": "ok"}
+
+    not_found = client.get("/api/v1/nonexistent")
+    assert not_found.status_code == 404
+    assert not_found.headers["content-type"] == "application/problem+json"
+    assert not_found.json()["code"] == "NOT_FOUND"
+
     ready = client.get("/readyz")
     assert ready.status_code == 200
     assert ready.json() == {"db": "ok", "redis": "ok"}

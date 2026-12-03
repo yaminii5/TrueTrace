@@ -1,12 +1,10 @@
-"""Unit tests for idempotency hashing, UUID validation, and RFC 9457 error formatting."""
+"""Unit tests for idempotency hashing, UUID validation, and RFC 9457 error catalog."""
 
 import uuid
 
 import pytest
-from fastapi.testclient import TestClient
 
 from productensure.core.errors import ERROR_CATALOG, AppError
-from productensure.main import create_app
 from productensure.services.idempotency import compute_request_hash, parse_idempotency_key
 
 
@@ -56,15 +54,10 @@ def test_compute_request_hash_uses_rfc8785_canonicalization() -> None:
     assert h1 != h3
 
 
-def test_healthz_and_error_catalog_coverage() -> None:
-    client = TestClient(create_app())
-    resp = client.get("/healthz")
-    assert resp.status_code == 200
-    assert resp.json() == {"status": "ok"}
-
-    not_found = client.get("/api/v1/nonexistent")
-    assert not_found.status_code == 404
-    assert not_found.headers["content-type"] == "application/problem+json"
-    body = not_found.json()
-    assert body["code"] == "NOT_FOUND"
-    assert len(ERROR_CATALOG) == 58
+def test_error_catalog_problem_details_serialization() -> None:
+    assert len(ERROR_CATALOG) == 64
+    err = AppError("NOT_FOUND")
+    problem = err.to_problem_dict("/api/v1/products/123")
+    assert problem["status"] == 404
+    assert problem["code"] == "NOT_FOUND"
+    assert problem["instance"] == "/api/v1/products/123"
