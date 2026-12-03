@@ -5,9 +5,12 @@ from fastapi import APIRouter
 from productensure.api.v1.admin import router as admin_router
 from productensure.api.v1.auth import root_auth_router
 from productensure.api.v1.auth import router as auth_router
+from productensure.api.v1.batches import router as batches_router
 from productensure.api.v1.members import router as members_router
 from productensure.api.v1.onboarding import router as onboarding_router
 from productensure.api.v1.partners import router as partners_router
+from productensure.api.v1.products import router as products_router
+from productensure.api.v1.units import router as units_router
 
 v1_router = APIRouter(prefix="/api/v1")
 v1_router.include_router(auth_router)
@@ -15,4 +18,7 @@ v1_router.include_router(root_auth_router)
 v1_router.include_router(members_router)
 v1_router.include_router(partners_router)
 v1_router.include_router(onboarding_router)
+v1_router.include_router(products_router)
+v1_router.include_router(batches_router)
+v1_router.include_router(units_router)
 v1_router.include_router(admin_router)

@@ -145,6 +145,100 @@ export interface AuditLogItem {
   action: string;
   entity_type: string;
   entity_id: string | null;
+  previous_value: dictLike | null;
+  new_value: dictLike | null;
   reason: string | null;
   created_at: string;
+}
+
+type dictLike = Record<string, unknown> | unknown[];
+
+export type UnitStatus =
+  | "MANUFACTURED"
+  | "IN_TRANSIT"
+  | "IN_CUSTODY"
+  | "AT_RETAILER"
+  | "SOLD"
+  | "MISSING"
+  | "REVOKED";
+
+export type UnitAction =
+  | "GENERATE"
+  | "DISPATCH"
+  | "CANCEL_DISPATCH"
+  | "ACCEPT"
+  | "MARK_MISSING"
+  | "RESOLVE_FOUND"
+  | "RESOLVE_LOST"
+  | "SELL"
+  | "REVOKE";
+
+export type ActorType = "USER" | "ADMIN" | "SYSTEM";
+
+export interface CategoryItem {
+  id: string;
+  name: string;
+  slug: string;
+  description: string | null;
+  is_active: boolean;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface ProductItem {
+  id: string;
+  category_id: string;
+  category_name: string;
+  sku: string;
+  name: string;
+  pack_size: string | null;
+  mrp: string;
+  description: string | null;
+  consumer_helpline: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface BatchItem {
+  id: string;
+  product_id: string;
+  batch_number: string;
+  mfg_date: string;
+  exp_date: string;
+  total_units: number;
+  generated_units: number;
+  revoked_at: string | null;
+  revoked_reason: string | null;
+  created_at: string;
+}
+
+export interface UnitItem {
+  id: string;
+  batch_id: string;
+  product_id: string;
+  status: UnitStatus;
+  effective_status: UnitStatus;
+  expired: boolean;
+  current_holder_id: string;
+  current_shipment_id: string | null;
+  key_version: number;
+  created_at: string;
+}
+
+export interface UnitStatusEventItem {
+  id: string;
+  previous_status: UnitStatus | null;
+  new_status: UnitStatus;
+  action: UnitAction;
+  actor_type: ActorType;
+  actor_user_id: string | null;
+  company_id: string;
+  shipment_id: string | null;
+  sale_id: string | null;
+  reason: string | null;
+  created_at: string;
+}
+
+export interface UnitDetailItem extends UnitItem {
+  history: UnitStatusEventItem[];
 }

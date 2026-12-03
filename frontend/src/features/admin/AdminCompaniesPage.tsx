@@ -7,12 +7,19 @@ import {
   DataTable,
   DevInviteBanner,
   ReasonModal,
+  UnitDetailCard,
   type TableColumn,
 } from "../../components/ui";
 import { apiRequest } from "../../lib/api";
 import { TIER_LABELS, formatUtcTimestamp, type CompanyType } from "../../lib/format";
 import { extractProblemFeedback, type FormFeedback } from "../../lib/formErrors";
-import type { AdminCompanyItem, CompanyRole, CompanyStatus, PageResponse } from "../../lib/types";
+import type {
+  AdminCompanyItem,
+  CompanyRole,
+  CompanyStatus,
+  PageResponse,
+  UnitDetailItem,
+} from "../../lib/types";
 import { useAuth } from "../auth/AuthContext";
 import { AdminLayout } from "./AdminLayout";
 
@@ -58,6 +65,12 @@ export function AdminCompaniesPage() {
   const [clearing, setClearing] = useState(false);
 
   const [statusModal, setStatusModal] = useState<StatusAction>(null);
+
+  const [inspectCompany, setInspectCompany] = useState<AdminCompanyItem | null>(null);
+  const [inspectUnitId, setInspectUnitId] = useState("");
+  const [inspectedUnit, setInspectedUnit] = useState<UnitDetailItem | null>(null);
+  const [inspectingUnit, setInspectingUnit] = useState(false);
+  const [unitRevokeOpen, setUnitRevokeOpen] = useState(false);
 
   const loadCompanies = useCallback(
     async (cursor?: string) => {
@@ -195,6 +208,41 @@ export function AdminCompaniesPage() {
     setStatusModal(null);
   }
 
+  async function handleInspectUnit(ev: FormEvent) {
+    ev.preventDefault();
+    if (!inspectCompany) return;
+    setInspectingUnit(true);
+    setErrorMsg(null);
+    setSuccessMsg(null);
+    try {
+      const detail = await apiRequest<UnitDetailItem>(
+        `/api/v1/admin/companies/${inspectCompany.id}/units/${inspectUnitId.trim()}`,
+      );
+      setInspectedUnit(detail);
+    } catch (err) {
+      setErrorMsg(extractProblemFeedback(err).banner);
+    } finally {
+      setInspectingUnit(false);
+    }
+  }
+
+  async function confirmEmergencyUnitRevoke(reason: string) {
+    if (!inspectCompany || !inspectedUnit) return;
+    await apiRequest(
+      `/api/v1/admin/companies/${inspectCompany.id}/units/${inspectedUnit.id}/revoke`,
+      {
+        method: "POST",
+        body: { reason },
+      },
+    );
+    const refreshed = await apiRequest<UnitDetailItem>(
+      `/api/v1/admin/companies/${inspectCompany.id}/units/${inspectedUnit.id}`,
+    );
+    setInspectedUnit(refreshed);
+    setSuccessMsg(`Emergency revoked unit ${refreshed.id}.`);
+    setUnitRevokeOpen(false);
+  }
+
   const columns: TableColumn<AdminCompanyItem>[] = [
     {
       key: "name",
@@ -240,42 +288,56 @@ export function AdminCompaniesPage() {
     {
       key: "actions",
       header: "Actions",
-      render: (row) =>
-        canMutate ? (
-          <div className="row-actions">
-            <Button
-              variant="line"
-              size="sm"
-              onClick={() => {
-                setInviteTargetCompany(row);
-                setMemberEmail("");
-                setMemberRole("COMPANY_ADMIN");
-                setMemberReason("");
-              }}
-            >
-              Invite Member
-            </Button>
-            {row.status === "ACTIVE" ? (
+      render: (row) => (
+        <div className="row-actions">
+          <Button
+            variant="line"
+            size="sm"
+            onClick={() => {
+              setInspectCompany(row);
+              setInspectUnitId("");
+              setInspectedUnit(null);
+            }}
+          >
+            Inspect Unit
+          </Button>
+          {canMutate ? (
+            <>
               <Button
-                variant="danger"
+                variant="line"
                 size="sm"
-                onClick={() => setStatusModal({ company: row, target: "SUSPENDED" })}
+                onClick={() => {
+                  setInviteTargetCompany(row);
+                  setMemberEmail("");
+                  setMemberRole("COMPANY_ADMIN");
+                  setMemberReason("");
+                }}
               >
-                Suspend
+                Invite Member
               </Button>
-            ) : (
-              <Button
-                variant="pri"
-                size="sm"
-                onClick={() => setStatusModal({ company: row, target: "ACTIVE" })}
-              >
-                Reactivate
-              </Button>
-            )}
-          </div>
-        ) : (
-          <span className="muted">Read-only</span>
-        ),
+              {row.status === "ACTIVE" ? (
+                <Button
+                  variant="danger"
+                  size="sm"
+                  onClick={() => setStatusModal({ company: row, target: "SUSPENDED" })}
+                >
+                  Suspend
+                </Button>
+              ) : (
+                <Button
+                  variant="pri"
+                  size="sm"
+                  onClick={() => setStatusModal({ company: row, target: "ACTIVE" })}
+                >
+                  Reactivate
+                </Button>
+              )}
+            </>
+          ) : (
+            <span className="muted">Read-only</span>
+          )}
+        </div>
+      ),
     },
   ];
 
@@ -313,6 +375,50 @@ export function AdminCompaniesPage() {
         label="Dev Mode Invite Activation Link"
         onDismiss={() => setDevInviteUrl(null)}
       />
+
+      {inspectCompany && (
+        <Card className="mt-16 mb-16">
+          <div className="flex-between" style={{ marginBottom: 12 }}>
+            <h3>Inspect Unit for {inspectCompany.name}</h3>
+            <Button
+              variant="line"
+              size="sm"
+              onClick={() => {
+                setInspectCompany(null);
+                setInspectedUnit(null);
+              }}
+            >
+              Close
+            </Button>
+          </div>
+          <form onSubmit={handleInspectUnit}>
+            <div className="filter-bar">
+              <div className="field" style={{ flex: 1 }}>
+                <label htmlFor="adm-unit-id">
+                  QR Unit UUID <span className="req">*</span>
+                </label>
+                <input
+                  id="adm-unit-id"
+                  value={inspectUnitId}
+                  onChange={(e) => setInspectUnitId(e.target.value)}
+                  placeholder="Enter serialized qr_unit_id..."
+                  required
+                />
+              </div>
+              <Button type="submit" variant="pri" disabled={inspectingUnit}>
+                {inspectingUnit ? "Loading..." : "Lookup Unit"}
+              </Button>
+            </div>
+          </form>
+          {inspectedUnit && (
+            <UnitDetailCard
+              unit={inspectedUnit}
+              canRevoke={canMutate}
+              onRevoke={() => setUnitRevokeOpen(true)}
+            />
+          )}
+        </Card>
+      )}
 
       {inviteTargetCompany && canMutate && (
         <Card className="mt-16">
@@ -587,6 +693,17 @@ export function AdminCompaniesPage() {
           confirmVariant={statusModal.target === "SUSPENDED" ? "danger" : "pri"}
           onCancel={() => setStatusModal(null)}
           onConfirm={confirmStatusChange}
+        />
+      )}
+
+      {unitRevokeOpen && inspectCompany && inspectedUnit && (
+        <ReasonModal
+          title={`Emergency Unit Revoke — ${inspectCompany.name}`}
+          description="Immediately marks this unit REVOKED across verification and custody inventory."
+          confirmLabel="Confirm Emergency Revoke"
+          confirmVariant="danger"
+          onCancel={() => setUnitRevokeOpen(false)}
+          onConfirm={confirmEmergencyUnitRevoke}
         />
       )}
     </AdminLayout>

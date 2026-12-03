@@ -99,3 +99,17 @@ class AuditLogItem(BaseModel):
     new_value: dict[str, Any] | list[Any] | None
     reason: str | None
     created_at: datetime
+
+
+class CreateCategoryAdminRequest(BaseModel):
+    name: str = Field(min_length=2, max_length=120)
+    slug: str = Field(min_length=2, max_length=80)
+    description: str | None = Field(default=None, max_length=500)
+    reason: str = Field(min_length=1, max_length=1000)
+
+
+class UpdateCategoryAdminRequest(BaseModel):
+    name: str | None = Field(default=None, min_length=2, max_length=120)
+    description: str | None = Field(default=None, max_length=500)
+    is_active: bool | None = None
+    reason: str = Field(min_length=1, max_length=1000)

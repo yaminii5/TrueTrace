@@ -26,13 +26,20 @@ export function PortalLayout({
   if (company.type === "MANUFACTURER") {
     navItems.push(
       { to: "/manufacturer", label: "Overview" },
+      { to: "/manufacturer/products", label: "Products" },
+      { to: "/manufacturer/batches", label: "Batches" },
+      { to: "/manufacturer/units", label: "Units" },
       { to: "/manufacturer/partners", label: "Partners & Invites" },
     );
   } else if (company.type === "RETAILER") {
-    navItems.push({ to: "/retailer", label: "Shop Overview" });
+    navItems.push(
+      { to: "/retailer", label: "Shop Overview" },
+      { to: "/retailer/units", label: "Held Units" },
+    );
   } else {
     navItems.push(
       { to: "/custody", label: "Custody Overview" },
+      { to: "/custody/units", label: "Held Units" },
       { to: "/custody/partners", label: "Downstream Partners" },
     );
   }
