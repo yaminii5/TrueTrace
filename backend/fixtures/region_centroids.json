@@ -1,0 +1,14 @@
+[
+  {"region_code": "IN-MH-BOM", "name": "Mumbai Metropolitan Region", "lat": "19.0760", "long": "72.8777"},
+  {"region_code": "IN-MH-PNQ", "name": "Pune", "lat": "18.5204", "long": "73.8567"},
+  {"region_code": "IN-DL-DEL", "name": "Delhi NCR", "lat": "28.6139", "long": "77.2090"},
+  {"region_code": "IN-KA-BLR", "name": "Bengaluru", "lat": "12.9716", "long": "77.5946"},
+  {"region_code": "IN-TN-MAA", "name": "Chennai", "lat": "13.0827", "long": "80.2707"},
+  {"region_code": "IN-TS-HYD", "name": "Hyderabad", "lat": "17.3850", "long": "78.4867"},
+  {"region_code": "IN-GJ-AMD", "name": "Ahmedabad", "lat": "23.0225", "long": "72.5714"},
+  {"region_code": "IN-WB-CCU", "name": "Kolkata", "lat": "22.5726", "long": "88.3639"},
+  {"region_code": "IN-RJ-JAI", "name": "Jaipur", "lat": "26.9124", "long": "75.7873"},
+  {"region_code": "IN-UP-LKO", "name": "Lucknow", "lat": "26.8467", "long": "80.9462"},
+  {"region_code": "IN-PB-LDH", "name": "Ludhiana", "lat": "30.9010", "long": "75.8573"},
+  {"region_code": "IN-MP-IDR", "name": "Indore", "lat": "22.7196", "long": "75.8577"}
+]

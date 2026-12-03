@@ -1,0 +1,9 @@
+[
+  {"name": "Automotive Lubricants", "slug": "automotive-lubricants", "description": "Engine oils, greases, coolants, and automotive fluids"},
+  {"name": "Pharmaceuticals", "slug": "pharmaceuticals", "description": "Prescription and OTC medicines and healthcare formulations"},
+  {"name": "FMCG & Personal Care", "slug": "fmcg-personal-care", "description": "Packaged consumer goods, cosmetics, and household items"},
+  {"name": "Agrochemicals", "slug": "agrochemicals", "description": "Crop protection, seeds, fertilizers, and agricultural inputs"},
+  {"name": "Food & Beverages", "slug": "food-beverages", "description": "Packaged foods, nutrition supplements, and beverages"},
+  {"name": "Medical Devices", "slug": "medical-devices", "description": "Diagnostic kits, consumables, and medical hardware"},
+  {"name": "Consumer Electronics", "slug": "consumer-electronics", "description": "Mobile accessories, batteries, appliances, and components"}
+]

@@ -1,0 +1,46 @@
+"""FastAPI application factory and entry point."""
+
+from fastapi import FastAPI
+from fastapi.middleware.cors import CORSMiddleware
+
+from productensure import __version__
+from productensure.api.ops import router as ops_router
+from productensure.core.config import get_settings
+from productensure.core.errors import register_exception_handlers
+from productensure.core.logging import configure_logging
+
+
+def create_app() -> FastAPI:
+    """Construct configured ProductEnsure FastAPI application."""
+    settings = get_settings()
+    configure_logging(settings.log_level)
+
+    application = FastAPI(
+        title=settings.app_name,
+        version=__version__,
+        docs_url="/docs" if settings.environment in ("dev", "test") else None,
+        redoc_url=None,
+        openapi_url="/openapi.json" if settings.environment in ("dev", "test") else None,
+    )
+
+    application.add_middleware(
+        CORSMiddleware,
+        allow_origins=[settings.allowed_b2b_origin],
+        allow_credentials=True,
+        allow_methods=["GET", "POST", "PATCH", "DELETE", "OPTIONS"],
+        allow_headers=["Authorization", "Content-Type", "Idempotency-Key"],
+        expose_headers=[
+            "Location",
+            "Retry-After",
+            "X-RateLimit-Limit",
+            "X-RateLimit-Remaining",
+            "X-RateLimit-Reset",
+        ],
+    )
+
+    register_exception_handlers(application)
+    application.include_router(ops_router)
+    return application
+
+
+app = create_app()

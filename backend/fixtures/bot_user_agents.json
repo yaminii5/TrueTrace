@@ -1,0 +1,14 @@
+[
+  "WhatsApp/",
+  "TelegramBot",
+  "Slackbot",
+  "facebookexternalhit",
+  "Twitterbot",
+  "LinkedInBot",
+  "Discordbot",
+  "Googlebot",
+  "bingbot",
+  "curl/",
+  "python-requests/",
+  "HeadlessChrome"
+]
