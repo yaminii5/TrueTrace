@@ -145,6 +145,134 @@ export interface AuditLogItem {
   action: string;
   entity_type: string;
   entity_id: string | null;
+  previous_value: dictLike | null;
+  new_value: dictLike | null;
   reason: string | null;
   created_at: string;
+}
+
+type dictLike = Record<string, unknown> | unknown[];
+
+export type UnitStatus =
+  | "MANUFACTURED"
+  | "IN_TRANSIT"
+  | "IN_CUSTODY"
+  | "AT_RETAILER"
+  | "SOLD"
+  | "MISSING"
+  | "REVOKED";
+
+export type UnitAction =
+  | "GENERATE"
+  | "DISPATCH"
+  | "CANCEL_DISPATCH"
+  | "ACCEPT"
+  | "MARK_MISSING"
+  | "RESOLVE_FOUND"
+  | "RESOLVE_LOST"
+  | "SELL"
+  | "REVOKE";
+
+export type ActorType = "USER" | "ADMIN" | "SYSTEM";
+
+export interface CategoryItem {
+  id: string;
+  name: string;
+  slug: string;
+  description: string | null;
+  is_active: boolean;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface ProductItem {
+  id: string;
+  category_id: string;
+  category_name: string;
+  sku: string;
+  name: string;
+  pack_size: string | null;
+  mrp: string;
+  description: string | null;
+  consumer_helpline: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface BatchItem {
+  id: string;
+  product_id: string;
+  batch_number: string;
+  mfg_date: string;
+  exp_date: string;
+  total_units: number;
+  generated_units: number;
+  revoked_at: string | null;
+  revoked_reason: string | null;
+  created_at: string;
+}
+
+export interface UnitItem {
+  id: string;
+  batch_id: string;
+  product_id: string;
+  status: UnitStatus;
+  effective_status: UnitStatus;
+  expired: boolean;
+  current_holder_id: string;
+  current_shipment_id: string | null;
+  key_version: number;
+  created_at: string;
+}
+
+export interface UnitStatusEventItem {
+  id: string;
+  previous_status: UnitStatus | null;
+  new_status: UnitStatus;
+  action: UnitAction;
+  actor_type: ActorType;
+  actor_user_id: string | null;
+  company_id: string;
+  shipment_id: string | null;
+  sale_id: string | null;
+  reason: string | null;
+  created_at: string;
+}
+
+export interface UnitDetailItem extends UnitItem {
+  history: UnitStatusEventItem[];
+}
+
+export type QrJobStatus = "PENDING" | "PROCESSING" | "COMPLETED" | "FAILED";
+export type LabelFormat = "A4_4x10" | "THERMAL_50x25" | "THERMAL_38x25" | "CUSTOM";
+
+export interface CustomLabelConfig {
+  page_width_mm: number;
+  page_height_mm: number;
+  label_width_mm: number;
+  label_height_mm: number;
+  columns: number;
+  rows: number;
+  margin_mm: number;
+}
+
+export interface CreateQrJobResponse {
+  job_id: string;
+  status: QrJobStatus;
+  requested_units: number;
+  label_format: LabelFormat;
+}
+
+export interface QrJobItem {
+  job_id: string;
+  batch_id: string;
+  status: QrJobStatus;
+  label_format: LabelFormat;
+  progress: number;
+  requested_units: number;
+  failure_reason: string | null;
+  created_at: string;
+  completed_at: string | null;
+  pdf_available: boolean;
+  pdf_expires_at: string | null;
 }

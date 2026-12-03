@@ -5,6 +5,7 @@ from fastapi.middleware.cors import CORSMiddleware
 
 from productensure import __version__
 from productensure.api.ops import router as ops_router
+from productensure.api.storage import router as local_storage_router
 from productensure.api.v1 import v1_router
 from productensure.core.config import get_settings
 from productensure.core.errors import register_exception_handlers
@@ -42,6 +43,8 @@ def create_app() -> FastAPI:
     register_exception_handlers(application)
     application.include_router(ops_router)
     application.include_router(v1_router)
+    if settings.storage_backend == "local":
+        application.include_router(local_storage_router)
     return application
 
 

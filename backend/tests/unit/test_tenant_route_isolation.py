@@ -5,7 +5,7 @@ import inspect
 from pathlib import Path
 
 from productensure.core.tenancy import TenantContext
-from productensure.repositories import tenancy_repo
+from productensure.repositories import catalog_repo, tenancy_repo
 
 API_V1_DIR = Path(__file__).resolve().parents[2] / "src" / "productensure" / "api" / "v1"
 NON_TENANT_MODULES = {"__init__.py", "auth.py", "onboarding.py", "admin.py", "public_verify.py"}
@@ -57,10 +57,12 @@ def test_tenant_route_modules_require_tenant_context_and_never_query_db_directly
 
 def test_every_tenancy_repository_method_requires_tenant_context() -> None:
     """Fail if any method on a tenant repository omits TenantContext parameter."""
+    repo_modules = (tenancy_repo, catalog_repo)
     repo_classes = [
         obj
-        for _, obj in inspect.getmembers(tenancy_repo, inspect.isclass)
-        if obj.__module__ == tenancy_repo.__name__
+        for mod in repo_modules
+        for _, obj in inspect.getmembers(mod, inspect.isclass)
+        if obj.__module__ == mod.__name__
     ]
     assert repo_classes
     for cls in repo_classes:

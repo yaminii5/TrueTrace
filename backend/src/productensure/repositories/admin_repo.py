@@ -7,14 +7,17 @@ from sqlalchemy import and_, func, or_, select
 from sqlalchemy.orm import Session
 
 from productensure.core.pagination import DecodedCursor
-from productensure.models.audit import AuditLog
+from productensure.models.audit import AuditLog, UnitStatusEvent
 from productensure.models.auth import User
+from productensure.models.catalog import Batch, QrUnit
 from productensure.models.enums import (
     CompanyStatus,
     CompanyType,
+    InventoryStatus,
     PlatformRole,
 )
-from productensure.models.tenancy import Company, CompanyMember, PartnerBrandLink
+from productensure.models.supply_chain import Inventory
+from productensure.models.tenancy import Category, Company, CompanyMember, PartnerBrandLink
 
 
 class AdminRepository:
@@ -125,3 +128,77 @@ class AdminRepository:
             )
         stmt = stmt.order_by(AuditLog.created_at.desc(), AuditLog.id.desc()).limit(limit + 1)
         return list(db.execute(stmt).scalars().all())
+
+    @staticmethod
+    def list_categories(
+        db: Session,
+        *,
+        is_active: bool | None,
+        q: str | None,
+        limit: int,
+        cursor: DecodedCursor | None,
+    ) -> list[Category]:
+        stmt = select(Category)
+        if is_active is not None:
+            stmt = stmt.where(Category.is_active.is_(is_active))
+        if q:
+            pattern = f"%{q.strip()}%"
+            stmt = stmt.where(or_(Category.name.ilike(pattern), Category.slug.ilike(pattern)))
+        if cursor is not None:
+            stmt = stmt.where(
+                or_(
+                    Category.created_at < cursor.sort_value,
+                    and_(Category.created_at == cursor.sort_value, Category.id < cursor.row_id),
+                )
+            )
+        stmt = stmt.order_by(Category.created_at.desc(), Category.id.desc()).limit(limit + 1)
+        return list(db.execute(stmt).scalars().all())
+
+    @staticmethod
+    def get_company_unit_with_batch(
+        db: Session,
+        *,
+        company_id: uuid.UUID,
+        unit_id: uuid.UUID,
+        for_update: bool = False,
+    ) -> tuple[QrUnit, Batch] | None:
+        stmt = (
+            select(QrUnit, Batch)
+            .join(Batch, Batch.id == QrUnit.batch_id)
+            .where(
+                QrUnit.id == unit_id,
+                or_(
+                    QrUnit.company_id == company_id,
+                    QrUnit.current_holder_id == company_id,
+                ),
+            )
+        )
+        if for_update:
+            stmt = stmt.with_for_update(of=QrUnit)
+        row = db.execute(stmt).first()
+        return (row[0], row[1]) if row is not None else None
+
+    @staticmethod
+    def list_unit_history(db: Session, *, unit_id: uuid.UUID) -> list[UnitStatusEvent]:
+        return list(
+            db.execute(
+                select(UnitStatusEvent)
+                .where(UnitStatusEvent.qr_unit_id == unit_id)
+                .order_by(UnitStatusEvent.created_at.asc(), UnitStatusEvent.id.asc())
+            )
+            .scalars()
+            .all()
+        )
+
+    @staticmethod
+    def get_active_inventory_for_unit(
+        db: Session, *, unit_id: uuid.UUID
+    ) -> Inventory | None:
+        return db.execute(
+            select(Inventory)
+            .where(
+                Inventory.qr_unit_id == unit_id,
+                Inventory.status == InventoryStatus.ACTIVE,
+            )
+            .with_for_update()
+        ).scalar_one_or_none()

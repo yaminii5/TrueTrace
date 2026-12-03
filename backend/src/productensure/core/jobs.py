@@ -27,9 +27,10 @@ class BackgroundTaskJobRunner:
             fn(*args, **kwargs)
 
 
-def get_job_runner(background_tasks: BackgroundTasks | None = None) -> JobRunner:
+def get_job_runner(background_tasks: BackgroundTasks) -> JobRunner:
     """Return active JobRunner based on configuration.
 
-    Phase 4 adds Celery dispatching when JOB_RUNNER=celery.
+    Phase 9 switches to Celery dispatch when JOB_RUNNER=celery while local dev
+    runs via FastAPI BackgroundTasks.
     """
     return BackgroundTaskJobRunner(background_tasks)

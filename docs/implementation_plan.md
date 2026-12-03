@@ -13,9 +13,9 @@
 | **Phase 0** | Host prerequisites, repo layout (`backend/src/productensure/`), `pyproject.toml`, `.env`, docs baseline | **Done** | Local PostgreSQL 18.6 (`127.0.0.1:5432`), Python `3.13.3` venv, Node `v25.8.2`, obsolete 0-byte files removed |
 | **Phase 1** | Migration `001_initial_schema` (29 enums, 27 tables, `pe_migrator`/`pe_app`), idempotency, seeders, pure-CSS UI kit | **Done** | `alembic` upgrade/downgrade verified, append-only privilege tests pass, `region_centroids` + `categories` + `--demo` seeded |
 | **Phase 2** | Auth, Mobile OTP, `TenantContext` + AST isolation guard, multi-brand partners, onboarding, Admin Core + dev previews | **Done** | `ruff check`, `mypy --strict`, `16/16` backend `pytest` tests, `8/8` frontend `vitest` tests & Vite build green |
-| **Phase 3** | Admin categories, Product catalog, Batches, revocation & Unit inspection | **Next** | — |
-| **Phase 4** | Cryptographic QR generation (`qr_crypto`), reservation jobs, ReportLab + `segno` PDFs & signed local storage | Pending | — |
-| **Phase 5** | Multi-tier Supply Chain Custody (`shipments`, dispatch/accept/cancel, rejections) & Stock 360° | Pending | — |
+| **Phase 3** | Admin categories, Product catalog, Batches, revocation & Unit inspection | **Done** | `ruff check`, `mypy --strict` (56 files), `18/18` backend `pytest` tests, `11/11` frontend `vitest` tests & Vite build green |
+| **Phase 4** | Cryptographic QR generation (`qr_crypto`), reservation jobs, ReportLab + `segno` PDFs & signed local storage | **Done** | `ruff check`, `mypy --strict` (61 files), `21/21` backend `pytest` tests, `13/13` frontend `vitest` tests & Vite build green |
+| **Phase 5** | Multi-tier Supply Chain Custody (`shipments`, dispatch/accept/cancel, rejections) & Stock 360° | **Next** | — |
 | **Phase 6** | Retailer Shelf Inventory & POS Scan-to-Sell Lock | Pending | — |
 | **Phase 7** | Customer Verify Origin (`/v/*` no-JS SSR, beacon, `/app/` PWA, GeoIP & OTP Fraud Reports) | Pending | — |
 | **Phase 8** | Fraud Rules Engine, Investigation Queue, Device Blocklist & Manufacturer Read Views | Pending | — |
@@ -56,11 +56,11 @@ Never introduce rejected patterns from [STATUS.md §5](STATUS.md#5-rejected--do-
 [Phase 1: Native Foundation — Migration 001 (29 Enums, 27 Tables), Adapters, Seed, React UI Kit]  [DONE]
    ▼
 [Phase 2: Auth, Tenant Isolation, Delegated Onboarding & Admin Core]  [DONE]
-   ├───► [Phase 3: Categories, Products, Batches & Unit Inspection]  [NEXT]
+   ├───► [Phase 3: Categories, Products, Batches & Unit Inspection]  [DONE]
    │        ▼
-   │     [Phase 4: QR Crypto, Reservation Jobs, ReportLab+segno PDFs & Local Signed Storage]
+   │     [Phase 4: QR Crypto, Reservation Jobs, ReportLab+segno PDFs & Local Signed Storage]  [DONE]
    │        ▼
-   │     [Phase 5: Multi-Tier Supply Chain Custody & Stock 360°]
+   │     [Phase 5: Multi-Tier Supply Chain Custody & Stock 360°]  [NEXT]
    │        ▼
    │     [Phase 6: Retailer Shelf Inventory & POS Scan-to-Sell Lock]
    │        │
@@ -145,7 +145,7 @@ Never introduce rejected patterns from [STATUS.md §5](STATUS.md#5-rejected--do-
 
 ---
 
-## Phase 4 — Cryptographic QR Generation, Background Jobs & PDF Storage
+## Phase 4 — Cryptographic QR Generation, Background Jobs & PDF Storage *(Done)*
 
 ### 4.1 QR Crypto, PDF Renderer & `StorageProvider`
 - **`services/qr_crypto.py`:** Config-loaded `key_versions` ring (`ACTIVE`, `RETIRED`, `COMPROMISED`; never stored in DB/logs/PDFs). Generates `https://verify.productensure.com/v/{kv}.{token}.{sig}` (128-bit Base62 token + 128-bit Base62 HMAC-SHA256 over `pe1|{kv}|{token}`). Constant-time 6-step verification parser.

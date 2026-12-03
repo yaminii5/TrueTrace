@@ -21,6 +21,7 @@ export function AdminLayout({
   const items: NavGroup["items"] = [
     { to: "/admin", label: "Overview" },
     { to: "/admin/companies", label: "Companies" },
+    { to: "/admin/categories", label: "Categories" },
   ];
   if (role === "SUPER_ADMIN" || role === "PLATFORM_OPS") {
     items.push({ to: "/admin/audit-logs", label: "Audit Logs" });

@@ -20,21 +20,29 @@ from productensure.schemas.admin import (
     AdminReasonRequest,
     AdminStaffItem,
     AuditLogItem,
+    CreateCategoryAdminRequest,
     CreateCompanyAdminRequest,
     CreateStaffRequest,
+    UpdateCategoryAdminRequest,
     UpdateStaffRequest,
 )
-from productensure.schemas.common import PageResponse
+from productensure.schemas.catalog import UnitDetailResponse, UnitResponse
+from productensure.schemas.common import CategoryResponse, PageResponse
 from productensure.services.admin import (
     clear_rejected_partner_link_admin,
+    create_category_admin,
     create_company_admin,
     get_company_detail_admin,
+    get_company_unit_admin,
     invite_company_member_admin,
     invite_or_promote_staff_admin,
     list_audit_logs_admin,
+    list_categories_admin,
     list_companies_admin,
     list_staff_admin,
+    revoke_company_unit_admin,
     set_company_status_admin,
+    update_category_admin,
     update_staff_admin,
 )
 from productensure.services.idempotency import execute_idempotent
@@ -405,4 +413,131 @@ def admin_list_audit_logs(
     return PageResponse(
         items=[AuditLogItem.model_validate(row) for row in items],
         next_cursor=next_cursor,
+    )
+
+
+@router.get("/categories", response_model=PageResponse[CategoryResponse])
+def admin_list_categories(
+    actor: ReadAdmin,
+    db: Annotated[Session, Depends(get_db)],
+    settings: Annotated[Settings, Depends(get_settings)],
+    is_active: bool | None = None,
+    q: str | None = None,
+    cursor: str | None = None,
+    limit: Annotated[int, Query(ge=1, le=MAX_PAGE_LIMIT)] = DEFAULT_PAGE_LIMIT,
+) -> PageResponse[CategoryResponse]:
+    """List platform industry categories (including inactive) (§9.19)."""
+    items, next_cursor = list_categories_admin(
+        db,
+        actor,
+        settings=settings,
+        is_active=is_active,
+        q=q,
+        limit=limit,
+        cursor=cursor,
+    )
+    return PageResponse(
+        items=[CategoryResponse.model_validate(c) for c in items],
+        next_cursor=next_cursor,
+    )
+
+
+@router.post("/categories", response_model=CategoryResponse, status_code=201)
+async def admin_create_category(
+    body: CreateCategoryAdminRequest,
+    request: Request,
+    actor: OpsAdmin,
+    db: Annotated[Session, Depends(get_db)],
+    idempotency_key: Annotated[str | None, Header(alias="Idempotency-Key")] = None,
+) -> Response:
+    """Create platform industry category (`Ops` only) [I] (§9.20)."""
+
+    def _action() -> tuple[int, dict[str, object]]:
+        cat = create_category_admin(
+            db,
+            actor,
+            name=body.name,
+            slug=body.slug,
+            description=body.description,
+            reason=body.reason,
+        )
+        return 201, CategoryResponse.model_validate(cat).model_dump(mode="json")
+
+    return await execute_idempotent(
+        request,
+        db,
+        user_id=actor.user_id,
+        company_id=None,
+        idempotency_key_header=idempotency_key,
+        action=_action,
+        location_builder=lambda b: f"/api/v1/admin/categories/{b['id']}",
+    )
+
+
+@router.patch("/categories/{category_id}", response_model=CategoryResponse)
+def admin_update_category(
+    category_id: uuid.UUID,
+    body: UpdateCategoryAdminRequest,
+    actor: OpsAdmin,
+    db: Annotated[Session, Depends(get_db)],
+) -> CategoryResponse:
+    """Update category name, description, or active state (`Ops` only) (§9.21)."""
+    cat = update_category_admin(
+        db,
+        actor,
+        category_id=category_id,
+        fields_set=body.model_fields_set,
+        name=body.name,
+        description=body.description,
+        is_active=body.is_active,
+        reason=body.reason,
+    )
+    return CategoryResponse.model_validate(cat)
+
+
+@router.get("/companies/{company_id}/units/{qr_unit_id}", response_model=UnitDetailResponse)
+def admin_get_company_unit(
+    company_id: uuid.UUID,
+    qr_unit_id: uuid.UUID,
+    actor: ReadAdmin,
+    db: Annotated[Session, Depends(get_db)],
+) -> UnitDetailResponse:
+    """Inspect a unit owned or held by `company_id` with full lifecycle history (§9.7)."""
+    return get_company_unit_admin(
+        db, actor, company_id=company_id, unit_id=qr_unit_id
+    )
+
+
+@router.post(
+    "/companies/{company_id}/units/{qr_unit_id}/revoke",
+    response_model=UnitResponse,
+)
+async def admin_revoke_company_unit(
+    company_id: uuid.UUID,
+    qr_unit_id: uuid.UUID,
+    body: AdminReasonRequest,
+    request: Request,
+    actor: OpsAdmin,
+    db: Annotated[Session, Depends(get_db)],
+    idempotency_key: Annotated[str | None, Header(alias="Idempotency-Key")] = None,
+) -> Response:
+    """Emergency unit revocation (`Ops` only) scoped cleanly to `company_id` [I] (§9.8)."""
+
+    def _action() -> tuple[int, dict[str, object]]:
+        unit = revoke_company_unit_admin(
+            db,
+            actor,
+            company_id=company_id,
+            unit_id=qr_unit_id,
+            reason=body.reason,
+        )
+        return 200, unit.model_dump(mode="json")
+
+    return await execute_idempotent(
+        request,
+        db,
+        user_id=actor.user_id,
+        company_id=None,
+        idempotency_key_header=idempotency_key,
+        action=_action,
     )

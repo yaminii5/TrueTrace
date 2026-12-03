@@ -3,3 +3,4 @@ export * from "./Shell";
 export * from "./ReasonModal";
 export * from "./DevOtpBanner";
 export * from "./DevInviteBanner";
+export * from "./UnitDetailCard";

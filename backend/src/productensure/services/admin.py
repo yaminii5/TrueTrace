@@ -27,10 +27,16 @@ from productensure.models.enums import (
     PlatformRole,
     UserStatus,
 )
-from productensure.models.tenancy import Company, CompanyMember, PartnerBrandLink
+from productensure.models.tenancy import Category, Company, CompanyMember, PartnerBrandLink
 from productensure.repositories.admin_repo import AdminRepository
+from productensure.schemas.catalog import UnitDetailResponse, UnitResponse
 from productensure.services.audit import record_audit_log
 from productensure.services.auth import issue_invite_link
+from productensure.services.catalog import (
+    apply_unit_revocation,
+    serialize_unit,
+    serialize_unit_detail,
+)
 from productensure.services.notifications import EmailProvider
 
 
@@ -589,3 +595,243 @@ def list_audit_logs_admin(
         else None
     )
     return items, next_cursor
+
+
+_SLUG_RE_ALLOWED = frozenset("abcdefghijklmnopqrstuvwxyz0123456789-")
+
+
+def _normalize_slug(slug: str) -> str:
+    clean = slug.strip().lower()
+    if (
+        len(clean) < 2
+        or clean.startswith("-")
+        or clean.endswith("-")
+        or "--" in clean
+        or any(ch not in _SLUG_RE_ALLOWED for ch in clean)
+    ):
+        raise AppError(
+            "VALIDATION_FAILED",
+            detail="Category slug must use lowercase letters, digits, and single hyphens.",
+            errors=[{"field": "slug", "message": "Invalid lowercase slug format."}],
+        )
+    return clean
+
+
+def list_categories_admin(
+    db: Session,
+    actor: AuthenticatedActor,
+    *,
+    settings: Settings,
+    is_active: bool | None,
+    q: str | None,
+    limit: int,
+    cursor: str | None,
+) -> tuple[list[Category], str | None]:
+    """List paginated categories for platform administration (§9.19)."""
+    filters = {
+        "active": "" if is_active is None else str(is_active).lower(),
+        "q": q or "",
+    }
+    decoded = decode_cursor(settings, cursor=cursor, filters=filters) if cursor else None
+    rows = AdminRepository.list_categories(
+        db, is_active=is_active, q=q, limit=limit, cursor=decoded
+    )
+    record_audit_log(
+        db,
+        actor_user_id=actor.user_id,
+        actor_type=ActorType.ADMIN,
+        company_id=None,
+        action="ADMIN_READ",
+        entity_type="category_list",
+    )
+    db.commit()
+    has_more = len(rows) > limit
+    items = rows[:limit]
+    next_cursor = (
+        encode_cursor(
+            settings, sort_value=items[-1].created_at, row_id=items[-1].id, filters=filters
+        )
+        if has_more and items
+        else None
+    )
+    return items, next_cursor
+
+
+def create_category_admin(
+    db: Session,
+    actor: AuthenticatedActor,
+    *,
+    name: str,
+    slug: str,
+    description: str | None,
+    reason: str,
+) -> Category:
+    """Create platform industry category (`Ops` only) (§9.20)."""
+    clean_reason = _require_reason(reason)
+    clean_name = name.strip()
+    clean_slug = _normalize_slug(slug)
+
+    dup_name = db.execute(
+        select(Category).where(Category.name == clean_name)
+    ).scalar_one_or_none()
+    if dup_name is not None:
+        raise AppError(
+            "VALIDATION_FAILED",
+            detail="A category with this name already exists.",
+            errors=[{"field": "name", "message": "Category name already exists."}],
+        )
+    dup_slug = db.execute(
+        select(Category).where(Category.slug == clean_slug)
+    ).scalar_one_or_none()
+    if dup_slug is not None:
+        raise AppError(
+            "VALIDATION_FAILED",
+            detail="A category with this slug already exists.",
+            errors=[{"field": "slug", "message": "Category slug already exists."}],
+        )
+
+    now = datetime.now(UTC)
+    cat = Category(
+        id=uuid.uuid4(),
+        name=clean_name,
+        slug=clean_slug,
+        description=description.strip() if description and description.strip() else None,
+        is_active=True,
+        created_at=now,
+        updated_at=now,
+    )
+    db.add(cat)
+    db.flush()
+    record_audit_log(
+        db,
+        actor_user_id=actor.user_id,
+        actor_type=ActorType.ADMIN,
+        company_id=None,
+        action="CATEGORY_CREATE",
+        entity_type="category",
+        entity_id=cat.id,
+        new_value={"name": cat.name, "slug": cat.slug, "is_active": cat.is_active},
+        reason=clean_reason,
+    )
+    db.flush()
+    return cat
+
+
+def update_category_admin(
+    db: Session,
+    actor: AuthenticatedActor,
+    *,
+    category_id: uuid.UUID,
+    fields_set: set[str],
+    name: str | None,
+    description: str | None,
+    is_active: bool | None,
+    reason: str,
+) -> Category:
+    """Update platform industry category (`Ops` only) (§9.21)."""
+    clean_reason = _require_reason(reason)
+    cat = db.execute(
+        select(Category).where(Category.id == category_id).with_for_update()
+    ).scalar_one_or_none()
+    if cat is None:
+        raise AppError("NOT_FOUND")
+
+    prev = {"name": cat.name, "description": cat.description, "is_active": cat.is_active}
+    if "name" in fields_set:
+        if name is None or len(name.strip()) < 2:
+            raise AppError(
+                "VALIDATION_FAILED",
+                errors=[{"field": "name", "message": "Category name is required."}],
+            )
+        clean_name = name.strip()
+        dup = db.execute(
+            select(Category).where(Category.name == clean_name, Category.id != cat.id)
+        ).scalar_one_or_none()
+        if dup is not None:
+            raise AppError(
+                "VALIDATION_FAILED",
+                detail="A category with this name already exists.",
+                errors=[{"field": "name", "message": "Category name already exists."}],
+            )
+        cat.name = clean_name
+    if "description" in fields_set:
+        cat.description = description.strip() if description and description.strip() else None
+    if "is_active" in fields_set:
+        if is_active is None:
+            raise AppError(
+                "VALIDATION_FAILED",
+                errors=[{"field": "is_active", "message": "Boolean value required."}],
+            )
+        cat.is_active = is_active
+
+    cat.updated_at = datetime.now(UTC)
+    record_audit_log(
+        db,
+        actor_user_id=actor.user_id,
+        actor_type=ActorType.ADMIN,
+        company_id=None,
+        action="CATEGORY_UPDATE",
+        entity_type="category",
+        entity_id=cat.id,
+        previous_value=prev,
+        new_value={"name": cat.name, "description": cat.description, "is_active": cat.is_active},
+        reason=clean_reason,
+    )
+    db.commit()
+    return cat
+
+
+def get_company_unit_admin(
+    db: Session,
+    actor: AuthenticatedActor,
+    *,
+    company_id: uuid.UUID,
+    unit_id: uuid.UUID,
+) -> UnitDetailResponse:
+    """Inspect a unit owned by or held by `company_id` with full lifecycle history (§9.7)."""
+    row = AdminRepository.get_company_unit_with_batch(db, company_id=company_id, unit_id=unit_id)
+    if row is None:
+        raise AppError("NOT_FOUND")
+    unit, batch = row
+    history = AdminRepository.list_unit_history(db, unit_id=unit.id)
+    record_audit_log(
+        db,
+        actor_user_id=actor.user_id,
+        actor_type=ActorType.ADMIN,
+        company_id=company_id,
+        action="ADMIN_READ",
+        entity_type="qr_unit",
+        entity_id=unit.id,
+    )
+    db.commit()
+    return serialize_unit_detail(unit, batch, history, hide_shipment_id=False)
+
+
+def revoke_company_unit_admin(
+    db: Session,
+    actor: AuthenticatedActor,
+    *,
+    company_id: uuid.UUID,
+    unit_id: uuid.UUID,
+    reason: str,
+) -> UnitResponse:
+    """Emergency unit revocation (`Ops` only) scoped cleanly to `company_id` (§9.8)."""
+    clean_reason = _require_reason(reason)
+    row = AdminRepository.get_company_unit_with_batch(
+        db, company_id=company_id, unit_id=unit_id, for_update=True
+    )
+    if row is None:
+        raise AppError("NOT_FOUND")
+    unit, batch = row
+    active_inv = AdminRepository.get_active_inventory_for_unit(db, unit_id=unit.id)
+    apply_unit_revocation(
+        db,
+        unit=unit,
+        batch=batch,
+        active_inventory=active_inv,
+        actor_type=ActorType.ADMIN,
+        actor_user_id=actor.user_id,
+        acting_company_id=company_id,
+        reason=clean_reason,
+    )
+    return serialize_unit(unit, batch, hide_shipment_id=False)

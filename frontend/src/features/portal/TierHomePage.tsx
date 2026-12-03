@@ -66,8 +66,18 @@ export function TierHomePage() {
           </p>
         </div>
         <div className="row-actions">
+          {company.type === "MANUFACTURER" && (
+            <>
+              <Link to="/manufacturer/products" className="btn btn-pri">
+                Products
+              </Link>
+              <Link to="/manufacturer/batches" className="btn btn-gold">
+                Batches
+              </Link>
+            </>
+          )}
           {partnerRoute && (
-            <Link to={partnerRoute} className="btn btn-pri">
+            <Link to={partnerRoute} className={company.type === "MANUFACTURER" ? "btn btn-line" : "btn btn-pri"}>
               Manage Partners
             </Link>
           )}

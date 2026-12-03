@@ -10,11 +10,15 @@ import { ResetPasswordPage } from "./features/auth/ResetPasswordPage";
 import { RetailerOnboardingPage } from "./features/onboarding/RetailerOnboardingPage";
 import { AdminDashboardPage } from "./features/admin/AdminDashboardPage";
 import { AdminCompaniesPage } from "./features/admin/AdminCompaniesPage";
+import { AdminCategoriesPage } from "./features/admin/AdminCategoriesPage";
 import { AdminStaffPage } from "./features/admin/AdminStaffPage";
 import { AdminAuditLogsPage } from "./features/admin/AdminAuditLogsPage";
 import { TierHomePage } from "./features/portal/TierHomePage";
 import { TeamSettingsPage } from "./features/team/TeamSettingsPage";
 import { PartnersPage } from "./features/partners/PartnersPage";
+import { ManufacturerProductsPage } from "./features/products/ManufacturerProductsPage";
+import { ManufacturerBatchesPage } from "./features/batches/ManufacturerBatchesPage";
+import { UnitsPage } from "./features/units/UnitsPage";
 
 function LoadingGate() {
   return (
@@ -97,6 +101,14 @@ export function AppRouter() {
         }
       />
       <Route
+        path="/admin/categories"
+        element={
+          <RequirePlatformAdmin>
+            <AdminCategoriesPage />
+          </RequirePlatformAdmin>
+        }
+      />
+      <Route
         path="/admin/audit-logs"
         element={
           <RequirePlatformAdmin allowedRoles={["SUPER_ADMIN", "PLATFORM_OPS"]}>
@@ -122,6 +134,30 @@ export function AppRouter() {
         }
       />
       <Route
+        path="/manufacturer/products"
+        element={
+          <RequireCompanyTypes allowedTypes={["MANUFACTURER"]}>
+            <ManufacturerProductsPage />
+          </RequireCompanyTypes>
+        }
+      />
+      <Route
+        path="/manufacturer/batches"
+        element={
+          <RequireCompanyTypes allowedTypes={["MANUFACTURER"]}>
+            <ManufacturerBatchesPage />
+          </RequireCompanyTypes>
+        }
+      />
+      <Route
+        path="/manufacturer/units"
+        element={
+          <RequireCompanyTypes allowedTypes={["MANUFACTURER"]}>
+            <UnitsPage />
+          </RequireCompanyTypes>
+        }
+      />
+      <Route
         path="/manufacturer/partners"
         element={
           <RequireCompanyTypes allowedTypes={["MANUFACTURER"]}>
@@ -139,6 +175,14 @@ export function AppRouter() {
         }
       />
       <Route
+        path="/custody/units"
+        element={
+          <RequireCompanyTypes allowedTypes={["DISTRIBUTOR", "SUPPLIER", "DEALER"]}>
+            <UnitsPage />
+          </RequireCompanyTypes>
+        }
+      />
+      <Route
         path="/custody/partners"
         element={
           <RequireCompanyTypes allowedTypes={["DISTRIBUTOR", "SUPPLIER", "DEALER"]}>
@@ -152,6 +196,14 @@ export function AppRouter() {
         element={
           <RequireCompanyTypes allowedTypes={["RETAILER"]}>
             <TierHomePage />
+          </RequireCompanyTypes>
+        }
+      />
+      <Route
+        path="/retailer/units"
+        element={
+          <RequireCompanyTypes allowedTypes={["RETAILER"]}>
+            <UnitsPage />
           </RequireCompanyTypes>
         }
       />

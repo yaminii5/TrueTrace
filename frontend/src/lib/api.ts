@@ -74,3 +74,57 @@ export async function apiRequest<T>(path: string, options: ApiRequestOptions = {
   }
   return (await resp.json()) as T;
 }
+
+export async function downloadFileWithAuth(
+  path: string,
+  filename: string,
+  options: Pick<ApiRequestOptions, "onCompanySuspended" | "onBrandLinkBlocked"> = {},
+): Promise<void> {
+  const headers: Record<string, string> = {};
+  const token = getAccessToken();
+  if (token) {
+    headers["Authorization"] = `Bearer ${token}`;
+  }
+
+  const doFetch = async () =>
+    fetch(`${API_BASE_URL}${path}`, {
+      method: "GET",
+      headers,
+      credentials: "include",
+    });
+
+  let resp = await doFetch();
+  if (resp.status === 401 && !path.startsWith("/api/v1/auth/")) {
+    const refreshed = await refreshAccessToken();
+    if (refreshed) {
+      headers["Authorization"] = `Bearer ${refreshed}`;
+      resp = await doFetch();
+    }
+  }
+
+  if (!resp.ok) {
+    const problemErr = await parseProblemResponse(resp);
+    if (problemErr.code === "COMPANY_SUSPENDED") {
+      options.onCompanySuspended?.(problemErr);
+    } else if (
+      problemErr.code === "BRAND_LINK_SUSPENDED" ||
+      problemErr.code === "BRAND_LINK_REJECTED"
+    ) {
+      options.onBrandLinkBlocked?.(problemErr);
+    }
+    throw problemErr;
+  }
+
+  const blob = await resp.blob();
+  if (typeof URL.createObjectURL === "function") {
+    const objectUrl = URL.createObjectURL(blob);
+    const anchor = document.createElement("a");
+    anchor.href = objectUrl;
+    anchor.download = filename;
+    anchor.style.display = "none";
+    document.body.appendChild(anchor);
+    anchor.click();
+    document.body.removeChild(anchor);
+    URL.revokeObjectURL(objectUrl);
+  }
+}
