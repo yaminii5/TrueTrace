@@ -1,12 +1,24 @@
- 
 # Python
 __pycache__/
-*.py[cod]
+**/__pycache__/
+*.py[codz]
+*$py.class
 .pytest_cache/
+**/.pytest_cache/
 .mypy_cache/
+**/.mypy_cache/
 .ruff_cache/
+**/.ruff_cache/
+.hypothesis/
 .venv/
 venv/
+*.egg-info/
+**/*.egg-info/
+.eggs/
+*.egg
+backend/build/
+backend/dist/
+.local_storage/
 
 # Environment variables
 .env
