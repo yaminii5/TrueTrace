@@ -189,6 +189,29 @@ class PartnerRepository:
         return [(link, co) for link, co in db.execute(stmt).all()]
 
     @staticmethod
+    def list_authorized_brands(
+        db: Session,
+        ctx: TenantContext,
+    ) -> list[tuple[uuid.UUID, str]]:
+        """List active manufacturer brands linked to `ctx.company_id`."""
+        if ctx.company_type == CompanyType.MANUFACTURER:
+            row = db.execute(
+                select(Company.id, Company.name).where(Company.id == ctx.company_id)
+            ).first()
+            return [(row[0], row[1])] if row is not None else []
+        stmt = (
+            select(Company.id, Company.name)
+            .join(PartnerBrandLink, PartnerBrandLink.brand_company_id == Company.id)
+            .where(
+                PartnerBrandLink.partner_company_id == ctx.company_id,
+                PartnerBrandLink.status == PartnerLinkStatus.ACTIVE,
+                Company.status == CompanyStatus.ACTIVE,
+            )
+            .order_by(Company.name.asc(), Company.id.asc())
+        )
+        return [(row[0], row[1]) for row in db.execute(stmt).all()]
+
+    @staticmethod
     def get_brand_link_for_brand(
         db: Session,
         ctx: TenantContext,

@@ -13,12 +13,23 @@ import { AdminCompaniesPage } from "./features/admin/AdminCompaniesPage";
 import { AdminCategoriesPage } from "./features/admin/AdminCategoriesPage";
 import { AdminStaffPage } from "./features/admin/AdminStaffPage";
 import { AdminAuditLogsPage } from "./features/admin/AdminAuditLogsPage";
+import { AdminAlertsPage } from "./features/admin/AdminAlertsPage";
+import { AdminAlertDetailPage } from "./features/admin/AdminAlertDetailPage";
+import { AdminBlocklistPage } from "./features/admin/AdminBlocklistPage";
+import { AdminFraudReportsPage } from "./features/admin/AdminFraudReportsPage";
 import { TierHomePage } from "./features/portal/TierHomePage";
 import { TeamSettingsPage } from "./features/team/TeamSettingsPage";
 import { PartnersPage } from "./features/partners/PartnersPage";
 import { ManufacturerProductsPage } from "./features/products/ManufacturerProductsPage";
 import { ManufacturerBatchesPage } from "./features/batches/ManufacturerBatchesPage";
 import { UnitsPage } from "./features/units/UnitsPage";
+import { Stock360Page } from "./features/manufacturer/Stock360Page";
+import { ManufacturerAlertsPage } from "./features/manufacturer/ManufacturerAlertsPage";
+import { ShipmentsPage } from "./features/shipments/ShipmentsPage";
+import { AcceptPage } from "./features/shipments/AcceptPage";
+import { InventoryPage } from "./features/inventory/InventoryPage";
+import { POSPage } from "./features/retailer/POSPage";
+import { SalesHistoryPage } from "./features/retailer/SalesHistoryPage";
 
 function LoadingGate() {
   return (
@@ -124,6 +135,38 @@ export function AppRouter() {
           </RequirePlatformAdmin>
         }
       />
+      <Route
+        path="/admin/alerts"
+        element={
+          <RequirePlatformAdmin>
+            <AdminAlertsPage />
+          </RequirePlatformAdmin>
+        }
+      />
+      <Route
+        path="/admin/alerts/:id"
+        element={
+          <RequirePlatformAdmin>
+            <AdminAlertDetailPage />
+          </RequirePlatformAdmin>
+        }
+      />
+      <Route
+        path="/admin/device-blocklist"
+        element={
+          <RequirePlatformAdmin allowedRoles={["SUPER_ADMIN", "FRAUD_ANALYST"]}>
+            <AdminBlocklistPage />
+          </RequirePlatformAdmin>
+        }
+      />
+      <Route
+        path="/admin/fraud-reports"
+        element={
+          <RequirePlatformAdmin>
+            <AdminFraudReportsPage />
+          </RequirePlatformAdmin>
+        }
+      />
 
       <Route
         path="/manufacturer"
@@ -158,6 +201,30 @@ export function AppRouter() {
         }
       />
       <Route
+        path="/manufacturer/stock-360"
+        element={
+          <RequireCompanyTypes allowedTypes={["MANUFACTURER"]}>
+            <Stock360Page />
+          </RequireCompanyTypes>
+        }
+      />
+      <Route
+        path="/manufacturer/alerts"
+        element={
+          <RequireCompanyTypes allowedTypes={["MANUFACTURER"]}>
+            <ManufacturerAlertsPage />
+          </RequireCompanyTypes>
+        }
+      />
+      <Route
+        path="/manufacturer/shipments"
+        element={
+          <RequireCompanyTypes allowedTypes={["MANUFACTURER"]}>
+            <ShipmentsPage />
+          </RequireCompanyTypes>
+        }
+      />
+      <Route
         path="/manufacturer/partners"
         element={
           <RequireCompanyTypes allowedTypes={["MANUFACTURER"]}>
@@ -171,6 +238,38 @@ export function AppRouter() {
         element={
           <RequireCompanyTypes allowedTypes={["DISTRIBUTOR", "SUPPLIER", "DEALER"]}>
             <TierHomePage />
+          </RequireCompanyTypes>
+        }
+      />
+      <Route
+        path="/custody/dispatch"
+        element={
+          <RequireCompanyTypes allowedTypes={["DISTRIBUTOR", "SUPPLIER", "DEALER"]}>
+            <ShipmentsPage defaultShowDispatch />
+          </RequireCompanyTypes>
+        }
+      />
+      <Route
+        path="/custody/shipments"
+        element={
+          <RequireCompanyTypes allowedTypes={["DISTRIBUTOR", "SUPPLIER", "DEALER"]}>
+            <ShipmentsPage />
+          </RequireCompanyTypes>
+        }
+      />
+      <Route
+        path="/custody/accept/:shipmentId"
+        element={
+          <RequireCompanyTypes allowedTypes={["DISTRIBUTOR", "SUPPLIER", "DEALER"]}>
+            <AcceptPage />
+          </RequireCompanyTypes>
+        }
+      />
+      <Route
+        path="/custody/inventory"
+        element={
+          <RequireCompanyTypes allowedTypes={["DISTRIBUTOR", "SUPPLIER", "DEALER"]}>
+            <InventoryPage />
           </RequireCompanyTypes>
         }
       />
@@ -196,6 +295,49 @@ export function AppRouter() {
         element={
           <RequireCompanyTypes allowedTypes={["RETAILER"]}>
             <TierHomePage />
+          </RequireCompanyTypes>
+        }
+      />
+      <Route
+        path="/retailer/pos"
+        element={
+          <RequireCompanyTypes
+            allowedTypes={["RETAILER"]}
+            allowedRoles={["COMPANY_ADMIN", "MANAGER", "STAFF"]}
+          >
+            <POSPage />
+          </RequireCompanyTypes>
+        }
+      />
+      <Route
+        path="/retailer/sales"
+        element={
+          <RequireCompanyTypes allowedTypes={["RETAILER"]}>
+            <SalesHistoryPage />
+          </RequireCompanyTypes>
+        }
+      />
+      <Route
+        path="/retailer/shipments"
+        element={
+          <RequireCompanyTypes allowedTypes={["RETAILER"]}>
+            <ShipmentsPage />
+          </RequireCompanyTypes>
+        }
+      />
+      <Route
+        path="/retailer/accept/:shipmentId"
+        element={
+          <RequireCompanyTypes allowedTypes={["RETAILER"]}>
+            <AcceptPage />
+          </RequireCompanyTypes>
+        }
+      />
+      <Route
+        path="/retailer/inventory"
+        element={
+          <RequireCompanyTypes allowedTypes={["RETAILER"]}>
+            <InventoryPage />
           </RequireCompanyTypes>
         }
       />

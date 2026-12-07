@@ -26,19 +26,29 @@ export function PortalLayout({
   if (company.type === "MANUFACTURER") {
     navItems.push(
       { to: "/manufacturer", label: "Overview" },
+      { to: "/manufacturer/stock-360", label: "Stock 360°" },
+      { to: "/manufacturer/alerts", label: "Fraud Alerts" },
       { to: "/manufacturer/products", label: "Products" },
       { to: "/manufacturer/batches", label: "Batches" },
       { to: "/manufacturer/units", label: "Units" },
+      { to: "/manufacturer/shipments", label: "Shipments" },
       { to: "/manufacturer/partners", label: "Partners & Invites" },
     );
   } else if (company.type === "RETAILER") {
     navItems.push(
       { to: "/retailer", label: "Shop Overview" },
+      { to: "/retailer/pos", label: "POS Scan-to-Sell" },
+      { to: "/retailer/sales", label: "Sales History" },
+      { to: "/retailer/shipments", label: "Incoming Shipments" },
+      { to: "/retailer/inventory", label: "Inventory (FEFO)" },
       { to: "/retailer/units", label: "Held Units" },
     );
   } else {
     navItems.push(
       { to: "/custody", label: "Custody Overview" },
+      { to: "/custody/dispatch", label: "Dispatch" },
+      { to: "/custody/shipments", label: "Shipments" },
+      { to: "/custody/inventory", label: "Inventory (FEFO)" },
       { to: "/custody/units", label: "Held Units" },
       { to: "/custody/partners", label: "Downstream Partners" },
     );

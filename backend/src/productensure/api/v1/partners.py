@@ -19,6 +19,7 @@ from productensure.models.tenancy import Company, PartnerBrandLink
 from productensure.schemas.common import CategoryResponse, PageResponse
 from productensure.schemas.tenancy import (
     AddPartnerRequest,
+    AuthorizedBrandResponse,
     CreatePartnerInviteRequest,
     PartnerInviteResponse,
     PartnerLinkResponse,
@@ -32,6 +33,7 @@ from productensure.services.partners import (
     approve_partner_link,
     create_partner_invite,
     list_active_categories,
+    list_authorized_brands,
     list_partners,
     reactivate_partner_link,
     reject_partner_link,
@@ -159,6 +161,18 @@ def list_partners_route(
         items=[_serialize_partner_link(link, partner) for link, partner in rows],
         next_cursor=next_cursor,
     )
+
+
+@router.get("/partners/brands", response_model=list[AuthorizedBrandResponse])
+def list_authorized_brands_route(
+    ctx: UpstreamAnyRole,
+    db: Annotated[Session, Depends(get_db)],
+) -> list[AuthorizedBrandResponse]:
+    """List active brand manufacturers linked to the active upstream company."""
+    rows = list_authorized_brands(db, ctx)
+    return [
+        AuthorizedBrandResponse(brand_company_id=bid, brand_name=bname) for bid, bname in rows
+    ]
 
 
 @router.post("/partners", response_model=PartnerLinkResponse, status_code=201)

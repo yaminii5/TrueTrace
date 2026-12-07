@@ -1,0 +1,74 @@
+{% extends "base.html" %}
+
+{% block content %}
+  <h1 class="vf-h1">Report a Product Issue</h1>
+  <p class="vf-muted vf-lead">
+    Verify your mobile number via SMS OTP to submit an issue report. No name, email, photo,
+    or GPS location is collected.
+  </p>
+
+  <div id="rp-status" class="vf-banner hidden" role="status"></div>
+
+  <div class="vf-card">
+    <div class="vf-card-head">Step 1 — Mobile Verification</div>
+    <div class="vf-card-body">
+      <form id="report-otp-form">
+        <div class="vf-field">
+          <label for="rp-phone">Mobile Number (E.164 format)</label>
+          <input
+            id="rp-phone"
+            type="tel"
+            placeholder="+919876543210"
+            required
+          >
+        </div>
+        <button id="rp-send-otp-btn" type="submit" class="vf-btn vf-btn-pri">
+          Send OTP
+        </button>
+        <div id="rp-cooldown" class="vf-muted vf-mt-sm"></div>
+        <div
+          id="rp-dev-otp"
+          class="vf-banner ok hidden vf-dev-otp"
+        ></div>
+      </form>
+    </div>
+  </div>
+
+  <form id="report-submit-form" class="vf-card hidden">
+    <div class="vf-card-head">Step 2 — Issue Details</div>
+    <div class="vf-card-body">
+      <input id="rp-otp-request-id" type="hidden">
+      <div class="vf-field">
+        <label for="rp-otp">6-Digit OTP</label>
+        <input id="rp-otp" type="text" inputmode="numeric" maxlength="6" required>
+      </div>
+      <div class="vf-field">
+        <label for="rp-qr">QR Payload or Verify URL (Optional)</label>
+        <input
+          id="rp-qr"
+          type="text"
+          maxlength="200"
+          value="{{ prefill_code or '' }}"
+          placeholder="1.token.sig or https://verify.productensure.com/v/..."
+        >
+      </div>
+      <div class="vf-field">
+        <label for="rp-desc">Description (max 2,000 characters)</label>
+        <textarea
+          id="rp-desc"
+          rows="4"
+          maxlength="2000"
+          required
+          placeholder="Describe seal condition, packaging defect, or discrepancy..."
+        ></textarea>
+      </div>
+      <button id="rp-submit-btn" type="submit" class="vf-btn vf-btn-pri">
+        Submit Report
+      </button>
+    </div>
+  </form>
+{% endblock %}
+
+{% block scripts %}
+  <script src="/static/verify/report.js" defer></script>
+{% endblock %}

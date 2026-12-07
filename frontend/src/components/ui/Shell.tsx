@@ -69,6 +69,7 @@ export function AppShell({
                 <NavLink
                   key={item.to}
                   to={item.to}
+                  end={item.to.split("/").length <= 2}
                   onClick={() => setDrawerOpen(false)}
                   className={({ isActive }) => `sb-link ${isActive ? "active" : ""}`}
                 >

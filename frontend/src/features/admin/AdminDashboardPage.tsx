@@ -47,9 +47,14 @@ export function AdminDashboardPage() {
             audit reason and idempotency key.
           </p>
         </div>
-        <Link to="/admin/companies" className="btn btn-pri">
-          Manage Companies
-        </Link>
+        <div className="row-actions">
+          <Link to="/admin/alerts" className="btn btn-line">
+            Fraud Queue
+          </Link>
+          <Link to="/admin/companies" className="btn btn-pri">
+            Manage Companies
+          </Link>
+        </div>
       </div>
 
       {errorMsg && (

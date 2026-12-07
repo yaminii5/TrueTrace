@@ -464,22 +464,21 @@ def purge_expired_qr_pdfs(
     *,
     storage: StorageProvider,
     now: datetime | None = None,
+    company_id: uuid.UUID | None = None,
 ) -> int:
     """Delete PDF files past 30-day retention deadline and mark `pdf_deleted_at`."""
     ref_now = now or datetime.now(UTC)
-    expired_jobs = list(
-        db.scalars(
-            select(QrGenerationJob)
-            .where(
-                QrGenerationJob.status == JobStatus.COMPLETED,
-                QrGenerationJob.pdf_deleted_at.is_(None),
-                QrGenerationJob.output_pdf_key.is_not(None),
-                QrGenerationJob.pdf_expires_at.is_not(None),
-                QrGenerationJob.pdf_expires_at <= ref_now,
-            )
-            .with_for_update(skip_locked=True)
-        ).all()
+    stmt = select(QrGenerationJob).where(
+        QrGenerationJob.status == JobStatus.COMPLETED,
+        QrGenerationJob.pdf_deleted_at.is_(None),
+        QrGenerationJob.output_pdf_key.is_not(None),
+        QrGenerationJob.pdf_expires_at.is_not(None),
+        QrGenerationJob.pdf_expires_at <= ref_now,
     )
+    if company_id is not None:
+        stmt = stmt.where(QrGenerationJob.company_id == company_id)
+
+    expired_jobs = list(db.scalars(stmt.with_for_update(skip_locked=True)).all())
 
     purged = 0
     for job in expired_jobs:

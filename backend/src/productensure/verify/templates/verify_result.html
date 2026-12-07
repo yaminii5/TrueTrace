@@ -1,0 +1,82 @@
+{% extends "base.html" %}
+
+{% block content %}
+  <div class="vf-banner {{ outcome.tone }}">
+    <p class="vf-banner-msg">{{ outcome.message }}</p>
+    {% if outcome.label == "SOLD" %}
+      <span class="vf-pill">SOLD</span>
+    {% elif outcome.label == "IN_STOCK" %}
+      <span class="vf-pill">IN STOCK</span>
+    {% endif %}
+  </div>
+
+  {% if outcome.product and outcome.batch %}
+    <div class="vf-card">
+      <div class="vf-card-head">Product Label Details</div>
+      <div class="vf-card-body">
+        <div class="vf-kv-list">
+          <div class="vf-kv">
+            <span class="vf-k">Brand</span>
+            <span class="vf-v">{{ outcome.product.brand_name }}</span>
+          </div>
+          <div class="vf-kv">
+            <span class="vf-k">Product</span>
+            <span class="vf-v">{{ outcome.product.name }}</span>
+          </div>
+          <div class="vf-kv">
+            <span class="vf-k">Category</span>
+            <span class="vf-v">{{ outcome.product.category }}</span>
+          </div>
+          {% if outcome.product.pack_size %}
+            <div class="vf-kv">
+              <span class="vf-k">Pack Size</span>
+              <span class="vf-v">{{ outcome.product.pack_size }}</span>
+            </div>
+          {% endif %}
+          <div class="vf-kv">
+            <span class="vf-k">MRP</span>
+            <span class="vf-v mono">INR {{ outcome.product.mrp }}</span>
+          </div>
+          <div class="vf-kv">
+            <span class="vf-k">Batch No.</span>
+            <span class="vf-v mono">{{ outcome.batch.batch_number }}</span>
+          </div>
+          <div class="vf-kv">
+            <span class="vf-k">Mfg Date</span>
+            <span class="vf-v mono">{{ outcome.batch.mfg_date }}</span>
+          </div>
+          <div class="vf-kv">
+            <span class="vf-k">Exp Date</span>
+            <span class="vf-v mono">{{ outcome.batch.exp_date }}</span>
+          </div>
+          {% if outcome.product.consumer_helpline %}
+            <div class="vf-kv">
+              <span class="vf-k">Consumer Helpline</span>
+              <span class="vf-v mono">{{ outcome.product.consumer_helpline }}</span>
+            </div>
+          {% endif %}
+        </div>
+      </div>
+    </div>
+  {% endif %}
+
+  <div
+    id="pe-verify-root"
+    data-nonce="{{ nonce or '' }}"
+    data-endpoint="/api/v1/scan-events"
+  ></div>
+
+  <div class="vf-actions">
+    <a
+      href="/report{% if prefill_code %}?code={{ prefill_code | urlencode }}{% endif %}"
+      class="vf-btn vf-btn-pri"
+    >
+      Report an Issue
+    </a>
+    <a href="/app/" class="vf-btn vf-btn-line">Open Camera Scanner</a>
+  </div>
+{% endblock %}
+
+{% block scripts %}
+  <script src="/static/verify/verify-beacon.js" defer></script>
+{% endblock %}

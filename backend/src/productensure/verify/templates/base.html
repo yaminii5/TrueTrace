@@ -1,0 +1,39 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>ProductEnsure Verification</title>
+  <meta name="robots" content="noindex, nofollow">
+  <meta property="og:title" content="ProductEnsure Product Verification">
+  <meta property="og:description" content="Verify registered product authenticity with ProductEnsure.">
+  <meta property="og:type" content="website">
+  <link rel="stylesheet" href="/static/verify/verify.css">
+  {% block head_extra %}{% endblock %}
+</head>
+<body>
+  <div class="mobile-frame">
+    <header class="vf-head">
+      <div class="vf-brand">
+        <div class="vf-mark">PE</div>
+        <div>
+          <div class="vf-title">ProductEnsure</div>
+          <div class="vf-sub">Public Verification</div>
+        </div>
+      </div>
+      <a href="/app/" class="vf-nav-link">Scanner</a>
+    </header>
+
+    <main class="vf-main">
+      {% block content %}{% endblock %}
+    </main>
+
+    <footer class="vf-foot">
+      <a href="/app/">Scanner PWA</a>
+      <a href="/report">Report Issue</a>
+      <a href="/privacy">Privacy &amp; Attribution</a>
+    </footer>
+  </div>
+  {% block scripts %}{% endblock %}
+</body>
+</html>

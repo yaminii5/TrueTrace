@@ -15,10 +15,10 @@
 | **Phase 2** | Auth, Mobile OTP, `TenantContext` + AST isolation guard, multi-brand partners, onboarding, Admin Core + dev previews | **Done** | `ruff check`, `mypy --strict`, `16/16` backend `pytest` tests, `8/8` frontend `vitest` tests & Vite build green |
 | **Phase 3** | Admin categories, Product catalog, Batches, revocation & Unit inspection | **Done** | `ruff check`, `mypy --strict` (56 files), `18/18` backend `pytest` tests, `11/11` frontend `vitest` tests & Vite build green |
 | **Phase 4** | Cryptographic QR generation (`qr_crypto`), reservation jobs, ReportLab + `segno` PDFs & signed local storage | **Done** | `ruff check`, `mypy --strict` (61 files), `21/21` backend `pytest` tests, `13/13` frontend `vitest` tests & Vite build green |
-| **Phase 5** | Multi-tier Supply Chain Custody (`shipments`, dispatch/accept/cancel, rejections) & Stock 360° | **Next** | — |
-| **Phase 6** | Retailer Shelf Inventory & POS Scan-to-Sell Lock | Pending | — |
-| **Phase 7** | Customer Verify Origin (`/v/*` no-JS SSR, beacon, `/app/` PWA, GeoIP & OTP Fraud Reports) | Pending | — |
-| **Phase 8** | Fraud Rules Engine, Investigation Queue, Device Blocklist & Manufacturer Read Views | Pending | — |
+| **Phase 5** | Multi-tier Supply Chain Custody (`shipments`, dispatch/accept/cancel, rejections) & Stock 360° | **Done** | `ruff check`, `mypy --strict` (67 files), `23/23` backend `pytest` tests, `17/17` frontend `vitest` tests, live HTTP/DB E2E probe & Vite build green |
+| **Phase 6** | Retailer Shelf Inventory & POS Scan-to-Sell Lock | **Done** | `ruff check`, `mypy --strict` (71 files), `24/24` backend `pytest` tests, `tsc --noEmit`, `21/21` frontend `vitest` tests & Vite build green |
+| **Phase 7** | Customer Verify Origin (`/v/*` no-JS SSR, beacon, `/app/` PWA, GeoIP & OTP Fraud Reports) | **Done** | `ruff check`, `mypy --strict` (77 files), `25/25` backend `pytest` tests, `21/21` frontend `vitest` tests & Vite build, live Uvicorn HTTP wire probe green |
+| **Phase 8** | Fraud Rules Engine, Investigation Queue, Device Blocklist & Manufacturer Read Views | **Done** | `ruff check`, `mypy --strict` (84 files), `26/26` backend `pytest` tests, `25/25` frontend `vitest` tests & Vite build green |
 | **Phase 9** | Docker stack (Redis/Celery/MinIO/Nginx+mkcert), Playwright E2E, Print/Camera QA, Load/Pen-Test & Prod Cutover | Pending | — |
 
 ---
@@ -60,13 +60,13 @@ Never introduce rejected patterns from [STATUS.md §5](STATUS.md#5-rejected--do-
    │        ▼
    │     [Phase 4: QR Crypto, Reservation Jobs, ReportLab+segno PDFs & Local Signed Storage]  [DONE]
    │        ▼
-   │     [Phase 5: Multi-Tier Supply Chain Custody & Stock 360°]  [NEXT]
+   │     [Phase 5: Multi-Tier Supply Chain Custody & Stock 360°]  [DONE]
    │        ▼
-   │     [Phase 6: Retailer Shelf Inventory & POS Scan-to-Sell Lock]
+   │     [Phase 6: Retailer Shelf Inventory & POS Scan-to-Sell Lock]  [DONE]
    │        │
-   └───► [Phase 7: Customer Verify (/v/* SSR, Beacon, /app/ PWA, GeoIP & OTP Fraud Reports)]
+   └───► [Phase 7: Customer Verify (/v/* SSR, Beacon, /app/ PWA, GeoIP & OTP Fraud Reports)]  [DONE]
             ▼
-         [Phase 8: Fraud Engine, Investigation Queue, Device Blocklist & Brand Read Views]
+         [Phase 8: Fraud Engine, Investigation Queue, Device Blocklist & Brand Read Views]  [DONE]
             ▼
          [Phase 9: Dockerization (Redis/Celery/MinIO/Nginx+mkcert), Playwright E2E, QA & Prod Cutover]
 ```
@@ -129,7 +129,7 @@ Never introduce rejected patterns from [STATUS.md §5](STATUS.md#5-rejected--do-
 
 ---
 
-## Phase 3 — Categories, Product Catalog, Production Batches & Unit Inspection *(Next)*
+## Phase 3 — Categories, Product Catalog, Production Batches & Unit Inspection *(Done)*
 
 ### 3.1 Backend Endpoints
 - **Categories ([api-spec §9.19–9.21](api-spec.md)):** `GET/POST [I]/PATCH /api/v1/admin/categories` (`Ops` writes audited with `reason`).
@@ -167,7 +167,7 @@ Never introduce rejected patterns from [STATUS.md §5](STATUS.md#5-rejected--do-
 
 ---
 
-## Phase 5 — Multi-Tier Supply Chain Custody & Stock 360°
+## Phase 5 — Multi-Tier Supply Chain Custody & Stock 360° *(Done)*
 
 ### 5.1 Custody Engine & Shipments ([api-spec §6](api-spec.md), `§7.1–7.2`, `§3.10`, `§9.9`)
 - **`POST [I] /api/v1/shipments` (6.2 — `Mfr | Dst | Sup | Dlr`):**
@@ -183,48 +183,53 @@ Never introduce rejected patterns from [STATUS.md §5](STATUS.md#5-rejected--do-
   - `POST [I] /shipments/{id}/items/{uid}/resolve-lost` (6.6, Brand/Admin), `POST [I] /admin/companies/{cid}/shipments/{id}/items/{uid}/resolve-found` (9.9, Admin Ops), `GET /shipments/{id}/rejections` (6.7), `GET /inventory` (7.1), `GET /inventory/summary` (7.2 — `available_qty`, `reserved_qty`, `total_qty`), `GET /stock-360` (3.10).
 
 ### 5.2 Frontend Screens
-- Shared `ScannerInput` (`BarcodeDetector` + USB HID wedge) & `AcceptPage` (IndexedDB/`sessionStorage` scan buffer per `shipment_id` + `confirm_missing` prompt).
-- Manufacturer: `Stock360Page` (`ChainStrip` + `StockProgress`), `ManufacturerShipmentsPage`.
-- Shared Custody Portal (`/custody` for `DISTRIBUTOR`, `SUPPLIER`, `DEALER`): `CustodyDashboardPage`, `AcceptPage`, `InventoryPage`, `DispatchPage`.
+- Shared `ScannerInput` (`BarcodeDetector` + USB HID keyboard-wedge/paste entry) & `scanBuffer.ts` (`sessionStorage` scan buffer + `Idempotency-Key` rotation per `shipment_id`), plus `AcceptPage` (`confirm_missing` prompt & rejection breakdown).
+- Shared `ShipmentsPage` & `DispatchPanel` (`/manufacturer/shipments`, `/custody/shipments`, `/custody/dispatch`, `/retailer/shipments`) with details modal, scan rejections (`qr_unit_id` masked for non-brand), `Cancel`, and Mfr `Resolve Lost`.
+- Manufacturer: `Stock360Page` (`/manufacturer/stock-360` with `ChainStrip` + `StockProgress` + unit lookup) and updated `TierHomePage` / `PortalLayout` / `router.tsx`.
+- Custody & Retailer Holders: `InventoryPage` (`/custody/inventory`, `/retailer/inventory` showing FEFO batch summary ordered `exp_date ASC` + serialized inventory ledger).
 
 ### 5.3 Exit Gate & Verification
-- Full 5-tier E2E test (`Mfr → Dst → Sup → Dlr → Rtl` for 200 units across 5 batches) + direct-hop tests (`Mfr → Rtl`); deadlock concurrency stress test; rejection alert tests; brand-link suspension mid-chain isolation.
+- `test_phase5_five_tier_e2e_fefo_discrepancies_alerts_and_concurrency` & `test_phase5_revoked_in_transit_stays_revoked_and_authorized_brands`: 200-unit 5-tier custody chain (`Mfr → Dst → Sup → Dlr → Rtl`), direct hop (`Mfr → Rtl`), cancel+restock, FEFO ordering & `reserved_qty`, concurrent dispatch race (`201 + 409`), discrepancy `MISSING_NOT_CONFIRMED` -> `confirm_missing=true`, all 5 rejection reasons + `FraudAlert` rows, brand-only `qr_unit_id`, `resolve-lost`, admin `resolve-found`, revoked-in-transit preservation across accept/cancel, `/partners/brands` discovery, and brand-link suspension isolation.
+- `ruff check src scripts tests`, `mypy --strict src scripts` (67 files), `23/23` backend `pytest` tests, live Vite+FastAPI+Postgres QA probe, `tsc --noEmit`, `17/17` frontend `vitest` tests (`--maxWorkers=1`), and Vite build all pass cleanly.
 
 ---
 
-## Phase 6 — Retailer Shelf Inventory & POS Scan-to-Sell Lock
+## Phase 6 — Retailer Shelf Inventory & POS Scan-to-Sell Lock *(Done)*
 
 ### 6.1 Backend POS Service ([api-spec §7.3–7.4](api-spec.md))
-- `POST [I] /api/v1/sales` (Retailer `CA, MG, ST` only; non-retailers → `403 COMPANY_TYPE_FORBIDDEN`): validates/locks unit, checks active retailer + active `partner_brand_links` + `AT_RETAILER` ownership + unrevoked batch/unit, inserts `sales` (`UNIQUE(qr_unit_id)` maps race violations to `409 ALREADY_SOLD`), updates unit → `SOLD`, writes `SELL` `unit_status_events`, marks `inventory` `INACTIVE` + `SOLD` `inventory_events`.
-- `GET /api/v1/sales?from&to`: Paginated sales ledger (`sold_at DESC, id DESC`).
+- `POST [I] /api/v1/sales` (Retailer `CA, MG, ST` only; non-retailers → `403 COMPANY_TYPE_FORBIDDEN`): validates/locks unit (`SalesRepository`), checks active retailer + active `partner_brand_links` (`BRAND_LINK_SUSPENDED` / `BRAND_LINK_REJECTED`) + `AT_RETAILER` ownership + unrevoked batch/unit (`UNIT_REVOKED`), inserts `sales` (`UNIQUE(qr_unit_id)` maps race violations to `409 ALREADY_SOLD`), updates unit → `SOLD`, writes `SELL` `unit_status_events`, marks `inventory` `INACTIVE` + `SOLD` `inventory_events`, and returns `201` + `Location: /api/v1/sales/{id}` (`SaleResponse` with nested brand/batch/product/MRP metadata).
+- `GET /api/v1/sales?from&to`: Keyset cursor-paginated sales ledger ordered `sold_at DESC, id DESC`, supporting both `YYYY-MM-DD` date strings and ISO-8601 UTC timestamps (`from`/`to` range validation).
 
 ### 6.2 Frontend Retailer Portal (`SCR-RTL-01..04`)
-- Mobile-responsive `/retailer/*` routes: `RetailerDashboardPage`, shared `AcceptPage`, multi-brand `InventoryPage`, `POSPage` (camera/HID rapid billing + clear `SOLD` / `ALREADY_SOLD` / `BRAND_LINK_SUSPENDED` handling), `SalesHistoryPage`.
+- Extended shared `ScannerInput` (`singleMode` for USB HID Enter, camera `BarcodeDetector`, and pasted verify URL normalization) plus `SaleRecord` types and `/retailer/pos` & `/retailer/sales` navigation in `PortalLayout`, `TierHomePage`, and `router.tsx`.
+- Built `POSPage` (`/retailer/pos`: scan-to-sell checkout, session billing KPIs, `SOLD` receipt callout, distinct `ALREADY_SOLD` / `UNIT_REVOKED` / `BRAND_LINK_SUSPENDED` / `UNIT_NOT_IN_INVENTORY` alerts, shift ledger) and `SalesHistoryPage` (`/retailer/sales`: `from`/`to` date filter, paginated sales table, mobile drawer compatibility).
 
 ### 6.3 Exit Gate & Verification
-- Two-thread concurrent POS sale test → strictly `1 × 201` + `1 × 409 ALREADY_SOLD`; multi-brand suspension isolation test; mobile viewport drawer + POS UI tests.
+- `test_phase6_pos_sales_concurrency_isolation_and_history`: two-thread concurrent POS sale race → strictly `1 × 201` + `1 × 409 ALREADY_SOLD` (`1` `Sale` row), multi-brand suspension isolation, `BRAND_LINK_REJECTED`, unit/batch `UNIT_REVOKED`, `UNIT_NOT_IN_INVENTORY`, `COMPANY_SUSPENDED` kill-switch, idempotency replay, Stock 360° `sold` increment, and `GET /api/v1/sales?from&to` ordering + pagination.
+- `phase6.test.tsx`: POS URL normalization + `SOLD` checkout, `ALREADY_SOLD`/`UNIT_REVOKED`/`BRAND_LINK_SUSPENDED`/`UNIT_NOT_IN_INVENTORY` callouts, `SalesHistoryPage` cursor pagination & date filter, `375×812` mobile drawer toggle & manufacturer route guard.
+- `ruff check src scripts tests`, `mypy --strict src scripts` (71 files), `24/24` backend `pytest` tests, `tsc --noEmit`, `21/21` frontend `vitest` tests (`--maxWorkers=1`, 6 files), and Vite build all pass cleanly.
 
 ---
 
-## Phase 7 — Customer Verify Origin (`/v/*` SSR, Beacon, `/app/` PWA & OTP Reports)
+## Phase 7 — Customer Verify Origin (`/v/*` SSR, Beacon, `/app/` PWA & OTP Reports) *(Done)*
 
 ### 7.1 Public Security, Device Cookie, Nonce, GeoIP & Classification
-- **Origin Guard (`§10.3–10.6`):** Configured via `VERIFY_ORIGIN`; enforces exact `Origin` + `Sec-Fetch-Site == same-origin` (`403 ORIGIN_REJECTED`, zero writes).
-- **`pe_device` & Scan Nonce:** HMAC-signed 128-bit cookie (`HttpOnly; SameSite=Lax; Path=/; Max-Age=31536000; Secure=${COOKIE_SECURE}`), ignoring any client-supplied IDs. Separate `nonce_keys` ring (`pe2|{nkv}|{token_hash or INVALID}|{result_shown}|{issued_at}|{rand}`, `10m` life + `5m` skew).
-- **Limits, Classification (`PRD §5.7–5.8`) & Offline GeoIP:** `CacheBackend` enforces `60/min` IP GET, `600/min` prefix GET, `100/min` prefix new cookie, `30/min` IP invalid alarm, `60/min` IP `/verify` (**never `429`** on `/v/*` or `/verify`). Optional local `GeoLite2-City.mmdb` maps IP prefix to nearest `region_centroids` (`null` gracefully when `.mmdb` not mounted in dev; raw IP discarded). Classification order: Origin → Rate Limit → Device Cookie → Bot UA → Datacenter IP → 10m Dedup → `counted=true`.
+- Implemented in [`public_security.py`](file:///e:/workspace2/TrueTrace/backend/src/productensure/services/public_security.py), [`verify_repo.py`](file:///e:/workspace2/TrueTrace/backend/src/productensure/repositories/verify_repo.py), and [`verify.py`](file:///e:/workspace2/TrueTrace/backend/src/productensure/services/verify.py):
+  - **Origin Guard (`§10.3–10.6`):** Enforces exact configured `VERIFY_ORIGIN` + `Sec-Fetch-Site == same-origin` (`403 ORIGIN_REJECTED`, zero writes when missing/mismatched).
+  - **`pe_device` & Scan Nonce:** Server-issued HMAC-signed 128-bit cookie (`HttpOnly; SameSite=Lax; Path=/; Max-Age=31536000; Secure=${COOKIE_SECURE}`) ignoring any client IDs, paired with signed `pe2|{nkv}|{token_hash or INVALID}|{result_shown}|{issued_at}|{rand}` nonces (`10m` life + `5m` skew) across configured `NONCE_KEYS_JSON` key ring.
+  - **Limits, Classification (`PRD §5.7–5.8`) & Offline GeoIP:** Enforces per-IP/prefix GET/cookie/invalid/in-app counters via `CacheBackend` (**never `429`** on `/v/*` or `/api/v1/verify`) with Prometheus alarm metrics (`/metrics`), classification order (`OVER_RATE_LIMIT` → `NO_DEVICE` → `BOT_USER_AGENT` → `DATACENTER_IP` → 10m `DUPLICATE_WINDOW` → `counted=true`), and offline `GeoLite2-City.mmdb` coarse `RegionCentroid` resolution (graceful `null` in dev without raw IP storage).
 
 ### 7.2 Public Endpoints, No-JS SSR, Customer PWA & Reports ([api-spec §10](api-spec.md))
-- **`GET /v/{path}` & `HEAD /v/{path}` (10.1, 10.2):** Always `200`, **zero DB writes**, CSP `default-src 'self'; script-src 'self'; object-src 'none'; frame-ancestors 'none'`, `Cache-Control: no-store, private`, `X-Robots-Tag: noindex, nofollow`, generic `og:*` metadata, exact `PRD §5.1–5.2` banner copy + safe label card (omitted for `INVALID`), external self-hosted `verify-beacon.js` (`1500ms` timer starting only on `document.visibilityState === 'visible'`).
-- **`POST /api/v1/scan-events` (10.3):** Origin + nonce check (`400 INVALID_NONCE`), recomputes live `scan_result`, inserts append-only `scan_events` (`UNIQUE(scan_nonce)` single use, `>50/min/IP` alarm metric), returns `204` silently.
-- **`POST /api/v1/verify` (10.4) & PWA (`/app/`):** `manifest.webmanifest` + Service Worker (caches app shell & self-hosted fonts only), `BarcodeDetector` + WASM/canvas fallback (`Decode first`; client-only blur/brightness check `< 0.5` only when decode fails; zero image uploads).
-- **Public OTP Fraud Reports (`§10.5–10.6`) & Privacy HTML (`/report`, `/privacy`):** `POST /api/v1/fraud-reports/otp`, `POST /api/v1/fraud-reports` (same-payload retry via HMAC `consumed_payload_hash`, unknown code HMAC `reported_code_hash`, no 404, 5/phone/day cap), privacy notice with CC BY-SA 4.0 attribution.
+- **SSR Verify & Legal Pages ([`public_html.py`](file:///e:/workspace2/TrueTrace/backend/src/productensure/api/public_html.py), [`verify/`](file:///e:/workspace2/TrueTrace/backend/src/productensure/verify/templates/)):** `GET /v/{path}` & `HEAD /v/{path}` always return `200` with zero DB writes, strict `default-src 'self'` CSP, `no-store, private`, `noindex, nofollow`, generic `og:*` metadata, exact PRD §5.1–5.2 banner wording (`VERIFIED`, `VERIFIED_WARNING`, `EXPIRED`, `REVOKED`, `INVALID`), safe package card, self-hosted DM Sans/DM Mono `.woff2` fonts, visibility-gated `verify-beacon.js` (`1500ms` timer while visible), `/report` two-step OTP UI (`report.js`), and `/privacy` with `pe_device` & MaxMind CC BY-SA 4.0 attribution.
+- **Public API & PWA ([`public_verify.py`](file:///e:/workspace2/TrueTrace/backend/src/productensure/api/v1/public_verify.py)):** `POST /api/v1/scan-events` (`204`, recomputes live DB `scan_result`, `UNIQUE(scan_nonce)` dedup + `>50/min/IP` replay alarm), `POST /api/v1/verify` (`200`, `IN_APP`, never leaks internals), `/app/` PWA (`manifest.webmanifest`, `sw.js` static shell cache bypassing `/v/*` & `/api/*`, local decode-first `BarcodeDetector` + client-only blur/brightness check in `pwa-scanner.js`), and `POST /api/v1/fraud-reports/otp` + `POST /api/v1/fraud-reports` (same-payload retry fingerprint, unknown code HMAC hash, no 404, 3 wrong attempts lockout, 5/phone/day limit).
 
 ### 7.3 Exit Gate & Verification
-- Playwright with JS disabled (`< 1.5s`, zero external calls, zero `"fake"`/`"counterfeit"`), hidden tab sends `0` beacons until visible `>= 1.5s`, bot UA `GET`s → `0` DB rows, cross-site origin rejection, forged/expired nonce `400`, over-limit `GET`/`/verify` remain `200`, report retry/dedup tests.
+- `test_phase7_verify_ssr_beacon_classification_ratelimits_geoip_and_otp_reports`: covers all 5 SSR banners + `>128` char `200`, `HEAD`, zero GET DB writes, CSP/anti-leak checks, `ORIGIN_REJECTED`, `INVALID_NONCE` tamper/expiry, live revocation between GET and beacon, `UNIQUE(scan_nonce)` + `>50/min/IP` replay alarm, all classification exclusions (`NO_DEVICE`, `BOT_USER_AGENT`, `DATACENTER_IP`, `DUPLICATE_WINDOW`, `OVER_RATE_LIMIT`), non-429 rate-limit behavior, GeoIP fallback & `IN-MH-BOM` centroid mapping, and OTP fraud-report retry/lockout/daily cap.
+- `ruff check src scripts tests`, `mypy --strict src scripts` (77 files), `25/25` backend `pytest` tests, `tsc --noEmit`, `21/21` frontend `vitest` tests (`--maxWorkers=1`, 6 files), Vite build, and live Uvicorn HTTP wire probe all pass cleanly (headful Playwright / Chrome DevTools visual JS-off run deferred to Phase 9 when Chrome remote debugging / Playwright is attached).
 
 ---
 
-## Phase 8 — Fraud Engine, Investigation Queue, Blocklist & Brand Read Views
+## Phase 8 — Fraud Engine, Investigation Queue, Blocklist & Brand Read Views *(Done)*
 
 ### 8.1 Fraud Rules Engine (`services/fraud_rules.py`)
 - Evaluates only `scan_events` where `counted = true` AND `device_id_hash NOT IN (device_blocklist)`.

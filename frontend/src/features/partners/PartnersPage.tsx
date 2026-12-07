@@ -14,6 +14,7 @@ import { apiRequest } from "../../lib/api";
 import { TIER_LABELS, formatUtcTimestamp, type CompanyType } from "../../lib/format";
 import { extractProblemFeedback, type FormFeedback } from "../../lib/formErrors";
 import type {
+  AuthorizedBrandItem,
   PageResponse,
   PartnerInviteResponse,
   PartnerLinkItem,
@@ -62,6 +63,7 @@ export function PartnersPage() {
   const allowedChildTypes = company ? DOWNSTREAM_BY_TIER[company.type] : [];
 
   const [links, setLinks] = useState<PartnerLinkItem[]>([]);
+  const [authorizedBrands, setAuthorizedBrands] = useState<AuthorizedBrandItem[]>([]);
   const [nextCursor, setNextCursor] = useState<string | null>(null);
   const [filterType, setFilterType] = useState("");
   const [filterStatus, setFilterStatus] = useState("");
@@ -124,6 +126,31 @@ export function PartnersPage() {
   useEffect(() => {
     void loadPartners();
   }, [loadPartners]);
+
+  useEffect(() => {
+    if (!company || isManufacturer) return;
+    let active = true;
+    (async () => {
+      try {
+        const res = await apiRequest<AuthorizedBrandItem[]>("/api/v1/partners/brands", {
+          onCompanySuspended: notifyCompanySuspended,
+        });
+        if (active) {
+          setAuthorizedBrands(res);
+          const first = res[0];
+          if (first) {
+            setBrandId((prev) => prev || first.brand_company_id);
+            setInviteBrandId((prev) => prev || first.brand_company_id);
+          }
+        }
+      } catch {
+        // Gracefully ignore when endpoint is unavailable in legacy mocks
+      }
+    })();
+    return () => {
+      active = false;
+    };
+  }, [company, isManufacturer, notifyCompanySuspended]);
 
   async function handleAddPartner(ev: FormEvent) {
     ev.preventDefault();
@@ -220,7 +247,18 @@ export function PartnersPage() {
     setModal(null);
   }
 
-  const knownBrandIds = Array.from(new Set(links.map((l) => l.brand_company_id)));
+  const knownBrandIds = Array.from(
+    new Set([
+      ...authorizedBrands.map((b) => b.brand_company_id),
+      ...links.map((l) => l.brand_company_id),
+    ]),
+  );
+  const brandOptions: AuthorizedBrandItem[] = knownBrandIds.map((id) => ({
+    brand_company_id: id,
+    brand_name:
+      authorizedBrands.find((b) => b.brand_company_id === id)?.brand_name ??
+      `Brand ${id.slice(0, 8)}…`,
+  }));
 
   const columns: TableColumn<PartnerLinkItem>[] = [
     {
@@ -362,15 +400,31 @@ export function PartnersPage() {
               {!isManufacturer && (
                 <div className="field full">
                   <label htmlFor="prt-brand-id">
-                    Manufacturer Brand ID <span className="req">*</span>
+                    Manufacturer Brand <span className="req">*</span>
                   </label>
-                  <input
-                    id="prt-brand-id"
-                    value={brandId}
-                    onChange={(e) => setBrandId(e.target.value)}
-                    placeholder={knownBrandIds[0] ?? "Enter Manufacturer UUID"}
-                    required
-                  />
+                  {brandOptions.length > 0 ? (
+                    <select
+                      id="prt-brand-id"
+                      value={brandId}
+                      onChange={(e) => setBrandId(e.target.value)}
+                      required
+                    >
+                      <option value="">Select Authorized Brand...</option>
+                      {brandOptions.map((b) => (
+                        <option key={b.brand_company_id} value={b.brand_company_id}>
+                          {b.brand_name} ({b.brand_company_id.slice(0, 8)}…)
+                        </option>
+                      ))}
+                    </select>
+                  ) : (
+                    <input
+                      id="prt-brand-id"
+                      value={brandId}
+                      onChange={(e) => setBrandId(e.target.value)}
+                      placeholder="Enter Manufacturer UUID"
+                      required
+                    />
+                  )}
                 </div>
               )}
               <div className="field">
@@ -457,15 +511,31 @@ export function PartnersPage() {
               {!isManufacturer && (
                 <div className="field">
                   <label htmlFor="inv-brand">
-                    Brand ID <span className="req">*</span>
+                    Brand <span className="req">*</span>
                   </label>
-                  <input
-                    id="inv-brand"
-                    value={inviteBrandId}
-                    onChange={(e) => setInviteBrandId(e.target.value)}
-                    placeholder={knownBrandIds[0] ?? "Manufacturer UUID"}
-                    required
-                  />
+                  {brandOptions.length > 0 ? (
+                    <select
+                      id="inv-brand"
+                      value={inviteBrandId}
+                      onChange={(e) => setInviteBrandId(e.target.value)}
+                      required
+                    >
+                      <option value="">Select Brand...</option>
+                      {brandOptions.map((b) => (
+                        <option key={b.brand_company_id} value={b.brand_company_id}>
+                          {b.brand_name}
+                        </option>
+                      ))}
+                    </select>
+                  ) : (
+                    <input
+                      id="inv-brand"
+                      value={inviteBrandId}
+                      onChange={(e) => setInviteBrandId(e.target.value)}
+                      placeholder="Manufacturer UUID"
+                      required
+                    />
+                  )}
                 </div>
               )}
               <div className="field">

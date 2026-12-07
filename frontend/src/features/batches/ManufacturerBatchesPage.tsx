@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState, type FormEvent } from "react";
+import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import {
   Badge,
@@ -21,6 +21,7 @@ export function ManufacturerBatchesPage() {
   const { me, notifyCompanySuspended } = useAuth();
   const [searchParams, setSearchParams] = useSearchParams();
   const initialProductId = searchParams.get("product_id") ?? "";
+  const initialQrBatchId = searchParams.get("qr_batch");
 
   const role = me?.active_company?.role;
   const canCreate = role === "COMPANY_ADMIN" || role === "MANAGER";
@@ -40,7 +41,8 @@ export function ManufacturerBatchesPage() {
   const [creating, setCreating] = useState(false);
 
   const [revokeTarget, setRevokeTarget] = useState<BatchItem | null>(null);
-  const [selectedQrBatchId, setSelectedQrBatchId] = useState<string | null>(null);
+  const [selectedQrBatchId, setSelectedQrBatchId] = useState<string | null>(initialQrBatchId);
+  const qrPanelRef = useRef<HTMLDivElement | null>(null);
   const [feedback, setFeedback] = useState<FormFeedback | null>(null);
   const [successMsg, setSuccessMsg] = useState<string | null>(null);
 
@@ -85,6 +87,12 @@ export function ManufacturerBatchesPage() {
   useEffect(() => {
     void loadBatches();
   }, [loadBatches]);
+
+  useEffect(() => {
+    if (selectedQrBatchId && typeof qrPanelRef.current?.scrollIntoView === "function") {
+      qrPanelRef.current.scrollIntoView({ behavior: "smooth", block: "nearest" });
+    }
+  }, [selectedQrBatchId, batches.length]);
 
   async function handleCreateBatch(ev: FormEvent) {
     ev.preventDefault();
@@ -377,14 +385,16 @@ export function ManufacturerBatchesPage() {
       )}
 
       {selectedQrBatch && (
-        <BatchQrPanel
-          batch={selectedQrBatch}
-          product={productById.get(selectedQrBatch.product_id)}
-          canManageQr={canCreate}
-          onClose={() => setSelectedQrBatchId(null)}
-          onBatchUpdated={loadBatches}
-          onCompanySuspended={notifyCompanySuspended}
-        />
+        <div ref={qrPanelRef}>
+          <BatchQrPanel
+            batch={selectedQrBatch}
+            product={productById.get(selectedQrBatch.product_id)}
+            canManageQr={canCreate}
+            onClose={() => setSelectedQrBatchId(null)}
+            onBatchUpdated={loadBatches}
+            onCompanySuspended={notifyCompanySuspended}
+          />
+        </div>
       )}
     </PortalLayout>
   );

@@ -1,0 +1,372 @@
+@font-face {
+  font-family: "DM Sans";
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+  src: url("/static/verify/fonts/dm-sans-latin-400-normal.woff2") format("woff2");
+}
+@font-face {
+  font-family: "DM Sans";
+  font-style: normal;
+  font-weight: 700;
+  font-display: swap;
+  src: url("/static/verify/fonts/dm-sans-latin-700-normal.woff2") format("woff2");
+}
+@font-face {
+  font-family: "DM Mono";
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+  src: url("/static/verify/fonts/dm-mono-latin-400-normal.woff2") format("woff2");
+}
+
+:root {
+  --bg: #faf9f6;
+  --sur: #ffffff;
+  --sur-2: #f3f1ec;
+  --ink: #0f172a;
+  --muted: #64748b;
+  --ln: #e2dfd7;
+  --pri-1: #0f4f43;
+  --pri-2: #0d3d34;
+  --ok-bg: #ecfdf5;
+  --ok-bd: #a7f3d0;
+  --ok-tx: #065f46;
+  --warn-bg: #fffbeb;
+  --warn-bd: #fde68a;
+  --warn-tx: #92400e;
+  --bad-bg: #fef2f2;
+  --bad-bd: #fecaca;
+  --bad-tx: #991b1b;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--ink);
+  font-family: "DM Sans", system-ui, -apple-system, sans-serif;
+  line-height: 1.5;
+  -webkit-font-smoothing: antialiased;
+}
+
+.mobile-frame {
+  max-width: 420px;
+  min-height: 100vh;
+  margin: 0 auto;
+  background: var(--sur);
+  border-left: 1px solid var(--ln);
+  border-right: 1px solid var(--ln);
+  display: flex;
+  flex-direction: column;
+}
+
+.vf-head {
+  background: linear-gradient(135deg, var(--pri-1), var(--pri-2));
+  color: #fff;
+  padding: 16px 20px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.vf-brand {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.vf-mark {
+  width: 34px;
+  height: 34px;
+  border-radius: 9px;
+  background: rgba(255, 255, 255, 0.16);
+  display: grid;
+  place-items: center;
+  font-weight: 700;
+  font-size: 13px;
+  letter-spacing: 0.04em;
+}
+
+.vf-title {
+  font-weight: 700;
+  font-size: 15px;
+}
+
+.vf-sub {
+  font-size: 11.5px;
+  opacity: 0.85;
+}
+
+.vf-nav-link {
+  color: #fff;
+  font-size: 12.5px;
+  font-weight: 700;
+  text-decoration: none;
+  padding: 6px 10px;
+  border-radius: 8px;
+  background: rgba(255, 255, 255, 0.14);
+}
+
+.vf-main {
+  padding: 18px 20px 28px;
+  flex: 1;
+}
+
+.vf-banner {
+  border-radius: 12px;
+  padding: 16px;
+  border: 1.5px solid var(--ln);
+  margin-bottom: 16px;
+}
+
+.vf-banner.ok {
+  background: var(--ok-bg);
+  border-color: var(--ok-bd);
+  color: var(--ok-tx);
+}
+
+.vf-banner.warn {
+  background: var(--warn-bg);
+  border-color: var(--warn-bd);
+  color: var(--warn-tx);
+}
+
+.vf-banner.bad {
+  background: var(--bad-bg);
+  border-color: var(--bad-bd);
+  color: var(--bad-tx);
+}
+
+.vf-banner-msg {
+  font-size: 15.5px;
+  font-weight: 700;
+  margin: 0;
+}
+
+.vf-pill {
+  display: inline-block;
+  margin-top: 10px;
+  padding: 3px 10px;
+  border-radius: 999px;
+  font-size: 11.5px;
+  font-weight: 700;
+  background: rgba(255, 255, 255, 0.72);
+  border: 1px solid currentColor;
+}
+
+.vf-card {
+  border: 1px solid var(--ln);
+  border-radius: 12px;
+  background: var(--sur);
+  overflow: hidden;
+  margin-bottom: 16px;
+}
+
+.vf-card-head {
+  padding: 12px 16px;
+  background: var(--sur-2);
+  border-bottom: 1px solid var(--ln);
+  font-weight: 700;
+  font-size: 13px;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--pri-2);
+}
+
+.vf-card-body {
+  padding: 14px 16px;
+}
+
+.vf-kv-list {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 10px;
+  margin: 0;
+}
+
+.vf-kv {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 12px;
+  border-bottom: 1px dashed var(--ln);
+  padding-bottom: 8px;
+}
+
+.vf-kv:last-child {
+  border-bottom: none;
+  padding-bottom: 0;
+}
+
+.vf-k {
+  font-size: 12.5px;
+  color: var(--muted);
+}
+
+.vf-v {
+  font-size: 13.5px;
+  font-weight: 700;
+  text-align: right;
+  word-break: break-word;
+}
+
+.mono {
+  font-family: "DM Mono", ui-monospace, monospace;
+}
+
+.vf-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin-top: 14px;
+}
+
+.vf-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  padding: 11px 16px;
+  border-radius: 10px;
+  border: 1px solid transparent;
+  font-family: inherit;
+  font-size: 14px;
+  font-weight: 700;
+  cursor: pointer;
+  text-decoration: none;
+}
+
+.vf-btn-pri {
+  background: var(--pri-1);
+  color: #fff;
+}
+
+.vf-btn-line {
+  background: var(--sur);
+  border-color: var(--ln);
+  color: var(--ink);
+}
+
+.vf-btn[disabled] {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.vf-field {
+  margin-bottom: 12px;
+}
+
+.vf-field label {
+  display: block;
+  font-size: 12.5px;
+  font-weight: 700;
+  margin-bottom: 5px;
+}
+
+.vf-field input,
+.vf-field textarea {
+  width: 100%;
+  padding: 10px 12px;
+  border: 1.5px solid var(--ln);
+  border-radius: 8px;
+  font-family: inherit;
+  font-size: 14px;
+  background: var(--sur);
+}
+
+.vf-muted {
+  color: var(--muted);
+  font-size: 12.5px;
+}
+
+.vf-video {
+  width: 100%;
+  border-radius: 10px;
+  border: 1px solid var(--ln);
+  background: #0f172a;
+  display: block;
+  margin-bottom: 10px;
+}
+
+.vf-foot {
+  border-top: 1px solid var(--ln);
+  padding: 14px 20px;
+  background: var(--sur-2);
+  font-size: 12px;
+  color: var(--muted);
+  display: flex;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.vf-foot a {
+  color: var(--pri-1);
+  font-weight: 700;
+  text-decoration: none;
+}
+
+.hidden {
+  display: none;
+}
+
+.vf-h1 {
+  font-size: 20px;
+  margin: 0 0 8px;
+}
+
+.vf-h1-wide {
+  font-size: 20px;
+  margin: 0 0 10px;
+}
+
+.vf-lead {
+  margin: 0 0 16px;
+}
+
+.vf-lead-sm {
+  margin: 0 0 14px;
+}
+
+.vf-mt-sm {
+  margin-top: 8px;
+}
+
+.vf-mb-sm {
+  margin-bottom: 12px;
+}
+
+.vf-cam-actions {
+  margin-top: 0;
+  margin-bottom: 10px;
+}
+
+.vf-dev-otp {
+  margin-top: 10px;
+  margin-bottom: 0;
+  padding: 10px;
+}
+
+.vf-copy {
+  font-size: 13.5px;
+}
+
+.vf-copy-first {
+  margin-top: 0;
+  font-size: 13.5px;
+}
+
+.vf-copy-last {
+  margin-bottom: 0;
+  font-size: 13.5px;
+}
+
+.vf-copy-compact {
+  margin: 0;
+  font-size: 13px;
+}

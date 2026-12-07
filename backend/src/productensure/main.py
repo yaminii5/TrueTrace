@@ -2,9 +2,12 @@
 
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.staticfiles import StaticFiles
 
 from productensure import __version__
 from productensure.api.ops import router as ops_router
+from productensure.api.public_html import VERIFY_STATIC_DIR
+from productensure.api.public_html import router as public_html_router
 from productensure.api.storage import router as local_storage_router
 from productensure.api.v1 import v1_router
 from productensure.core.config import get_settings
@@ -41,6 +44,13 @@ def create_app() -> FastAPI:
     )
 
     register_exception_handlers(application)
+    if VERIFY_STATIC_DIR.exists():
+        application.mount(
+            "/static/verify",
+            StaticFiles(directory=str(VERIFY_STATIC_DIR)),
+            name="verify-static",
+        )
+    application.include_router(public_html_router)
     application.include_router(ops_router)
     application.include_router(v1_router)
     if settings.storage_backend == "local":

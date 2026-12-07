@@ -106,6 +106,11 @@ class OnboardingRetailerRequest(BaseModel):
     state: str = Field(min_length=2, max_length=120)
 
 
+class AuthorizedBrandResponse(BaseModel):
+    brand_company_id: uuid.UUID
+    brand_name: str
+
+
 class OnboardingRetailerResponse(BaseModel):
     company_id: uuid.UUID
     brand_company_id: uuid.UUID

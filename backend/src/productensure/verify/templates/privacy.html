@@ -1,0 +1,38 @@
+{% extends "base.html" %}
+
+{% block content %}
+  <h1 class="vf-h1-wide">Privacy &amp; Attribution Notice</h1>
+
+  <div class="vf-card">
+    <div class="vf-card-head">Functional Fraud-Detection Signals</div>
+    <div class="vf-card-body">
+      <p class="vf-copy-first">
+        <strong>Pseudonymous Device Cookie (<code>pe_device</code>):</strong> When you scan a
+        product label on this origin, ProductEnsure sets a functional
+        <code>HttpOnly; SameSite=Lax</code> cookie containing a randomly generated 128-bit ID with
+        no advertising or third-party tracking. Only a server-peppered cryptographic HMAC is saved
+        for anomaly detection.
+      </p>
+      <p class="vf-copy">
+        <strong>Network &amp; Coarse Location:</strong> Raw client IP addresses are never written
+        to the database. Network prefixes (/24 IPv4 or /48 IPv6) are keyed-HMAC hashed and mapped
+        in memory to approximate city/region centroids.
+      </p>
+      <p class="vf-copy-last">
+        <strong>Issue Reports:</strong> Mobile OTP phone numbers are stored only as keyed HMAC
+        hashes and are never exposed or displayed in admin/brand views.
+      </p>
+    </div>
+  </div>
+
+  <div class="vf-card">
+    <div class="vf-card-head">GeoLite2 Attribution (CC BY-SA 4.0)</div>
+    <div class="vf-card-body">
+      <p class="vf-copy-compact">
+        This product includes GeoLite2 data created by MaxMind, available from
+        <a href="https://www.maxmind.com" rel="noopener noreferrer">https://www.maxmind.com</a>,
+        licensed under Creative Commons Attribution-ShareAlike 4.0 International (CC BY-SA 4.0).
+      </p>
+    </div>
+  </div>
+{% endblock %}

@@ -9,7 +9,7 @@ from datetime import UTC, datetime, timedelta
 from typing import Any, cast
 
 import rfc8785
-from fastapi import Request
+from fastapi import Request, Response
 from fastapi.responses import JSONResponse
 from sqlalchemy import CursorResult, delete, select, text
 from sqlalchemy.exc import IntegrityError
@@ -241,8 +241,8 @@ def build_replay_response(
     replay: IdempotencyReplay,
     *,
     location_builder: Callable[[dict[str, Any]], str] | None = None,
-) -> JSONResponse:
-    """Reconstruct JSONResponse + deterministic Location header for replayed 2xx/4xx."""
+) -> Response:
+    """Reconstruct Response / JSONResponse + deterministic Location header for replayed 2xx/4xx."""
     headers: dict[str, str] = {}
     if (
         location_builder is not None
@@ -250,6 +250,8 @@ def build_replay_response(
         and isinstance(replay.body, dict)
     ):
         headers["Location"] = location_builder(replay.body)
+    if replay.status_code == 204:
+        return Response(status_code=204, headers=headers)
     media_type = "application/problem+json" if replay.status_code >= 400 else "application/json"
     return JSONResponse(
         status_code=replay.status_code,
@@ -268,7 +270,7 @@ async def execute_idempotent(
     idempotency_key_header: str | None,
     action: Callable[[], tuple[int, dict[str, Any] | list[Any] | None]],
     location_builder: Callable[[dict[str, Any]], str] | None = None,
-) -> JSONResponse:
+) -> Response:
     """Execute an [I] POST handler atomically inside one idempotency transaction.
 
     Must only be invoked AFTER authentication, active-company membership, and
@@ -336,4 +338,6 @@ async def execute_idempotent(
     headers: dict[str, str] = {}
     if location_builder is not None and status_code in (201, 202) and isinstance(body, dict):
         headers["Location"] = location_builder(body)
+    if status_code == 204:
+        return Response(status_code=204, headers=headers)
     return JSONResponse(status_code=status_code, content=body, headers=headers)

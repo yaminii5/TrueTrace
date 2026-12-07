@@ -12,7 +12,15 @@ from productensure.core.config import Settings, get_settings
 from productensure.core.database import get_db
 from productensure.core.pagination import DEFAULT_PAGE_LIMIT, MAX_PAGE_LIMIT
 from productensure.core.tenancy import AuthenticatedActor, require_platform_admin
-from productensure.models.enums import CompanyStatus, CompanyType, PlatformRole
+from productensure.models.enums import (
+    AlertStatus,
+    AlertType,
+    CompanyStatus,
+    CompanyType,
+    PlatformRole,
+    ReportStatus,
+    Severity,
+)
 from productensure.schemas.admin import (
     AdminCompanyDetail,
     AdminCompanyItem,
@@ -26,8 +34,17 @@ from productensure.schemas.admin import (
     UpdateCategoryAdminRequest,
     UpdateStaffRequest,
 )
+from productensure.schemas.alerts import (
+    AdminAlertResponse,
+    AdminAlertScanResponse,
+    AdminFraudReportItemResponse,
+    DeviceBlocklistItemResponse,
+    UpdateAdminAlertRequest,
+    UpdateAdminFraudReportRequest,
+)
 from productensure.schemas.catalog import UnitDetailResponse, UnitResponse
 from productensure.schemas.common import CategoryResponse, PageResponse
+from productensure.schemas.custody import ResolveMissingResponse
 from productensure.services.admin import (
     clear_rejected_partner_link_admin,
     create_category_admin,
@@ -40,10 +57,21 @@ from productensure.services.admin import (
     list_categories_admin,
     list_companies_admin,
     list_staff_admin,
+    resolve_missing_found_admin,
     revoke_company_unit_admin,
     set_company_status_admin,
     update_category_admin,
     update_staff_admin,
+)
+from productensure.services.fraud_admin import (
+    get_alert_admin,
+    list_alert_scans_admin,
+    list_alerts_admin,
+    list_device_blocklist_admin,
+    list_fraud_reports_admin,
+    resolve_fraud_report_admin,
+    unblock_device_admin,
+    update_alert_admin,
 )
 from productensure.services.idempotency import execute_idempotent
 from productensure.services.notifications import EmailProvider, get_email_provider
@@ -72,6 +100,10 @@ SuperAdmin = Annotated[
 AuditAdmin = Annotated[
     AuthenticatedActor,
     Depends(require_platform_admin(PlatformRole.SUPER_ADMIN, PlatformRole.PLATFORM_OPS)),
+]
+FraudAdmin = Annotated[
+    AuthenticatedActor,
+    Depends(require_platform_admin(PlatformRole.SUPER_ADMIN, PlatformRole.FRAUD_ANALYST)),
 ]
 
 
@@ -541,3 +573,175 @@ async def admin_revoke_company_unit(
         idempotency_key_header=idempotency_key,
         action=_action,
     )
+
+
+@router.post(
+    "/companies/{company_id}/shipments/{shipment_id}/items/{qr_unit_id}/resolve-found",
+    response_model=ResolveMissingResponse,
+)
+async def admin_resolve_missing_found(
+    company_id: uuid.UUID,
+    shipment_id: uuid.UUID,
+    qr_unit_id: uuid.UUID,
+    body: AdminReasonRequest,
+    request: Request,
+    actor: OpsAdmin,
+    db: Annotated[Session, Depends(get_db)],
+    idempotency_key: Annotated[str | None, Header(alias="Idempotency-Key")] = None,
+) -> Response:
+    """Resolve a `MISSING` shipment unit as found at receiver (`Ops` only) [I] (§9.9)."""
+
+    def _action() -> tuple[int, dict[str, object]]:
+        res = resolve_missing_found_admin(
+            db,
+            actor,
+            company_id=company_id,
+            shipment_id=shipment_id,
+            unit_id=qr_unit_id,
+            reason=body.reason,
+        )
+        return 200, res.model_dump(mode="json")
+
+    return await execute_idempotent(
+        request,
+        db,
+        user_id=actor.user_id,
+        company_id=None,
+        idempotency_key_header=idempotency_key,
+        action=_action,
+    )
+
+
+@router.get("/alerts", response_model=PageResponse[AdminAlertResponse])
+def admin_list_alerts(
+    actor: ReadAdmin,
+    db: Annotated[Session, Depends(get_db)],
+    settings: Annotated[Settings, Depends(get_settings)],
+    company_id: uuid.UUID | None = None,
+    status: AlertStatus | None = None,
+    alert_type: AlertType | None = None,
+    severity: Severity | None = None,
+    cursor: str | None = None,
+    limit: Annotated[int, Query(ge=1, le=MAX_PAGE_LIMIT)] = DEFAULT_PAGE_LIMIT,
+) -> PageResponse[AdminAlertResponse]:
+    """List fraud investigation alerts across brands (`ReadAdmin`, §9.10)."""
+    items, next_cursor = list_alerts_admin(
+        db,
+        actor,
+        settings=settings,
+        company_id=company_id,
+        status=status,
+        alert_type=alert_type,
+        severity=severity,
+        limit=limit,
+        cursor=cursor,
+    )
+    return PageResponse(items=items, next_cursor=next_cursor)
+
+
+@router.get("/alerts/{alert_id}", response_model=AdminAlertResponse)
+def admin_get_alert(
+    alert_id: uuid.UUID,
+    actor: ReadAdmin,
+    db: Annotated[Session, Depends(get_db)],
+) -> AdminAlertResponse:
+    """Get a single fraud investigation alert (`ReadAdmin`, §9.11)."""
+    return get_alert_admin(db, actor, alert_id=alert_id)
+
+
+@router.get("/alerts/{alert_id}/scans", response_model=list[AdminAlertScanResponse])
+def admin_list_alert_scans(
+    alert_id: uuid.UUID,
+    actor: FraudAdmin,
+    db: Annotated[Session, Depends(get_db)],
+) -> list[AdminAlertScanResponse]:
+    """Inspect scan events & hashed device/IP telemetry for an alert (`FraudAdmin`, §9.12)."""
+    return list_alert_scans_admin(db, actor, alert_id=alert_id)
+
+
+@router.patch("/alerts/{alert_id}", response_model=AdminAlertResponse)
+def admin_update_alert(
+    alert_id: uuid.UUID,
+    body: UpdateAdminAlertRequest,
+    actor: FraudAdmin,
+    db: Annotated[Session, Depends(get_db)],
+) -> AdminAlertResponse:
+    """Investigate, assign, resolve, or block attack devices for an alert (`FraudAdmin`, §9.13)."""
+    return update_alert_admin(
+        db,
+        actor,
+        alert_id=alert_id,
+        target_status=body.status,
+        assigned_to=body.assigned_to,
+        reason=body.reason,
+        disposition=body.disposition,
+        resolution_reason=body.resolution_reason,
+        block_device_hashes=body.block_device_hashes,
+    )
+
+
+@router.get("/device-blocklist", response_model=PageResponse[DeviceBlocklistItemResponse])
+def admin_list_device_blocklist(
+    actor: FraudAdmin,
+    db: Annotated[Session, Depends(get_db)],
+    settings: Annotated[Settings, Depends(get_settings)],
+    cursor: str | None = None,
+    limit: Annotated[int, Query(ge=1, le=MAX_PAGE_LIMIT)] = DEFAULT_PAGE_LIMIT,
+) -> PageResponse[DeviceBlocklistItemResponse]:
+    """List synthetic/attack device hashes on the fraud blocklist (`FraudAdmin`, §9.14)."""
+    items, next_cursor = list_device_blocklist_admin(
+        db, actor, settings=settings, limit=limit, cursor=cursor
+    )
+    return PageResponse(items=items, next_cursor=next_cursor)
+
+
+@router.post("/device-blocklist/{device_id_hash}/unblock", status_code=204)
+async def admin_unblock_device(
+    device_id_hash: str,
+    body: AdminReasonRequest,
+    request: Request,
+    actor: FraudAdmin,
+    db: Annotated[Session, Depends(get_db)],
+    idempotency_key: Annotated[str | None, Header(alias="Idempotency-Key")] = None,
+) -> Response:
+    """Remove a blocked device hash from `device_blocklist` (`FraudAdmin`) [I] (§9.15)."""
+
+    def _action() -> tuple[int, None]:
+        unblock_device_admin(db, actor, device_id_hash=device_id_hash, reason=body.reason)
+        return 204, None
+
+    return await execute_idempotent(
+        request,
+        db,
+        user_id=actor.user_id,
+        company_id=None,
+        idempotency_key_header=idempotency_key,
+        action=_action,
+    )
+
+
+@router.get("/fraud-reports", response_model=PageResponse[AdminFraudReportItemResponse])
+def admin_list_fraud_reports(
+    actor: ReadAdmin,
+    db: Annotated[Session, Depends(get_db)],
+    settings: Annotated[Settings, Depends(get_settings)],
+    status: ReportStatus | None = None,
+    cursor: str | None = None,
+    limit: Annotated[int, Query(ge=1, le=MAX_PAGE_LIMIT)] = DEFAULT_PAGE_LIMIT,
+) -> PageResponse[AdminFraudReportItemResponse]:
+    """List public consumer OTP fraud reports without secret/phone hashes (`ReadAdmin`, §9.16)."""
+    items, next_cursor = list_fraud_reports_admin(
+        db, actor, settings=settings, status=status, limit=limit, cursor=cursor
+    )
+    return PageResponse(items=items, next_cursor=next_cursor)
+
+
+@router.patch("/fraud-reports/{report_id}", response_model=AdminFraudReportItemResponse)
+def admin_resolve_fraud_report(
+    report_id: uuid.UUID,
+    body: UpdateAdminFraudReportRequest,
+    actor: FraudAdmin,
+    db: Annotated[Session, Depends(get_db)],
+) -> AdminFraudReportItemResponse:
+    """Mark an `OPEN` public fraud report as `RESOLVED` (`FraudAdmin`, §9.17)."""
+    return resolve_fraud_report_admin(db, actor, report_id=report_id, reason=body.reason)

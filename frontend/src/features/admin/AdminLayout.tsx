@@ -22,7 +22,12 @@ export function AdminLayout({
     { to: "/admin", label: "Overview" },
     { to: "/admin/companies", label: "Companies" },
     { to: "/admin/categories", label: "Categories" },
+    { to: "/admin/alerts", label: "Fraud Alerts" },
+    { to: "/admin/fraud-reports", label: "Fraud Reports" },
   ];
+  if (role === "SUPER_ADMIN" || role === "FRAUD_ANALYST") {
+    items.push({ to: "/admin/device-blocklist", label: "Device Blocklist" });
+  }
   if (role === "SUPER_ADMIN" || role === "PLATFORM_OPS") {
     items.push({ to: "/admin/audit-logs", label: "Audit Logs" });
   }

@@ -16,20 +16,28 @@ from productensure.core.security import (
     normalize_gstin,
 )
 from productensure.core.tenancy import AuthenticatedActor, invalidate_auth_cache
-from productensure.models.audit import AuditLog
+from productensure.models.audit import AuditLog, UnitStatusEvent
 from productensure.models.auth import User
 from productensure.models.enums import (
     ActorType,
     CompanyRole,
     CompanyStatus,
     CompanyType,
+    InventoryEventType,
+    InventoryStatus,
+    MissingResolution,
     PartnerLinkStatus,
     PlatformRole,
+    ShipmentItemStatus,
+    UnitAction,
+    UnitStatus,
     UserStatus,
 )
+from productensure.models.supply_chain import Inventory, InventoryEvent
 from productensure.models.tenancy import Category, Company, CompanyMember, PartnerBrandLink
 from productensure.repositories.admin_repo import AdminRepository
 from productensure.schemas.catalog import UnitDetailResponse, UnitResponse
+from productensure.schemas.custody import ResolveMissingResponse
 from productensure.services.audit import record_audit_log
 from productensure.services.auth import issue_invite_link
 from productensure.services.catalog import (
@@ -835,3 +843,121 @@ def revoke_company_unit_admin(
         reason=clean_reason,
     )
     return serialize_unit(unit, batch, hide_shipment_id=False)
+
+
+def resolve_missing_found_admin(
+    db: Session,
+    actor: AuthenticatedActor,
+    *,
+    company_id: uuid.UUID,
+    shipment_id: uuid.UUID,
+    unit_id: uuid.UUID,
+    reason: str,
+) -> ResolveMissingResponse:
+    """Admin correction restoring a `MISSING` shipment item as found at receiver (§9.9)."""
+    clean_reason = _require_reason(reason)
+    shipment = AdminRepository.get_company_shipment(
+        db, company_id=company_id, shipment_id=shipment_id, for_update=True
+    )
+    if shipment is None:
+        raise AppError("NOT_FOUND")
+
+    item = AdminRepository.get_shipment_item(
+        db, shipment_id=shipment.id, unit_id=unit_id, for_update=True
+    )
+    if item is None:
+        raise AppError("NOT_FOUND")
+    if item.status != ShipmentItemStatus.MISSING or item.resolution is not None:
+        raise AppError("ITEM_NOT_MISSING")
+
+    unit = AdminRepository.get_unit_by_id(db, unit_id=unit_id, for_update=True)
+    if unit is None:
+        raise AppError("NOT_FOUND")
+    if unit.status != UnitStatus.MISSING:
+        raise AppError("ITEM_NOT_MISSING")
+
+    receiver = AdminRepository.get_company(db, company_id=shipment.receiver_company_id)
+    if receiver is None:
+        raise AppError("NOT_FOUND")
+
+    target_status = (
+        UnitStatus.AT_RETAILER
+        if receiver.type == CompanyType.RETAILER
+        else UnitStatus.IN_CUSTODY
+    )
+    now = datetime.now(UTC)
+
+    item.resolution = MissingResolution.FOUND
+    item.resolved_at = now
+    item.resolved_by = actor.user_id
+
+    unit.status = target_status
+    unit.current_holder_id = receiver.id
+    unit.current_shipment_id = None
+    unit.updated_at = now
+
+    db.add(
+        UnitStatusEvent(
+            id=uuid.uuid4(),
+            qr_unit_id=unit.id,
+            previous_status=UnitStatus.MISSING,
+            new_status=target_status,
+            action=UnitAction.RESOLVE_FOUND,
+            actor_type=ActorType.ADMIN,
+            actor_user_id=actor.user_id,
+            company_id=receiver.id,
+            shipment_id=shipment.id,
+            reason=clean_reason,
+            created_at=now,
+        )
+    )
+
+    inv = AdminRepository.get_inventory_for_company_unit(
+        db, company_id=receiver.id, unit_id=unit.id
+    )
+    if inv is None:
+        inv = Inventory(
+            id=uuid.uuid4(),
+            company_id=receiver.id,
+            qr_unit_id=unit.id,
+            status=InventoryStatus.ACTIVE,
+            created_at=now,
+            updated_at=now,
+        )
+        db.add(inv)
+    else:
+        inv.status = InventoryStatus.ACTIVE
+        inv.updated_at = now
+    db.flush()
+
+    db.add(
+        InventoryEvent(
+            id=uuid.uuid4(),
+            inventory_id=inv.id,
+            company_id=receiver.id,
+            event_type=InventoryEventType.RECEIVED,
+            actor_user_id=actor.user_id,
+            created_at=now,
+        )
+    )
+    record_audit_log(
+        db,
+        actor_user_id=actor.user_id,
+        actor_type=ActorType.ADMIN,
+        company_id=receiver.id,
+        action="SHIPMENT_ITEM_RESOLVE_FOUND",
+        entity_type="shipment",
+        entity_id=shipment.id,
+        new_value={
+            "qr_unit_id": str(unit.id),
+            "resolution": "FOUND",
+            "unit_status": target_status.value,
+        },
+        reason=clean_reason,
+    )
+    db.flush()
+    return ResolveMissingResponse(
+        qr_unit_id=unit.id,
+        resolution=MissingResolution.FOUND,
+        unit_status=target_status,
+    )

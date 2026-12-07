@@ -1,0 +1,50 @@
+{% extends "base.html" %}
+
+{% block head_extra %}
+  <link rel="manifest" href="/app/manifest.webmanifest">
+  <meta name="theme-color" content="#0f4f43">
+{% endblock %}
+
+{% block content %}
+  <h1 class="vf-h1">Customer QR Scanner</h1>
+  <p class="vf-muted vf-lead-sm">
+    Camera frames are decoded locally on your device. Images are never uploaded or stored.
+  </p>
+
+  <div class="vf-card">
+    <div class="vf-card-head">Camera &amp; Direct Scan</div>
+    <div class="vf-card-body">
+      <video id="pwa-video" class="vf-video hidden" muted playsinline></video>
+      <div class="vf-actions vf-cam-actions">
+        <button id="pwa-cam-btn" type="button" class="vf-btn vf-btn-pri">
+          Start Camera Scanner
+        </button>
+      </div>
+      <div id="pwa-cam-hint" class="vf-muted vf-mb-sm">
+        Point camera steadily at the ProductEnsure QR label.
+      </div>
+
+      <form id="pwa-manual-form">
+        <div class="vf-field">
+          <label for="pwa-qr-input">Or Paste QR URL / Compact Code</label>
+          <input
+            id="pwa-qr-input"
+            type="text"
+            maxlength="200"
+            required
+            placeholder="https://verify.productensure.com/v/1.token.sig or 1.token.sig"
+          >
+        </div>
+        <button id="pwa-verify-btn" type="submit" class="vf-btn vf-btn-line">
+          Verify QR Code
+        </button>
+      </form>
+    </div>
+  </div>
+
+  <div id="pwa-result" class="hidden"></div>
+{% endblock %}
+
+{% block scripts %}
+  <script src="/static/verify/pwa-scanner.js" defer></script>
+{% endblock %}
