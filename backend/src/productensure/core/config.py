@@ -128,8 +128,12 @@ class Settings(BaseSettings):
 
     @property
     def should_expose_dev_invite_url(self) -> bool:
-        """Return True ONLY when running in dev with DEV_EXPOSE_OTP enabled."""
-        return self.environment == "dev" and self.dev_expose_otp
+        """Return True ONLY in dev with DEV_EXPOSE_OTP and console email."""
+        return (
+            self.environment == "dev"
+            and self.dev_expose_otp
+            and self.email_provider == "console"
+        )
 
     @property
     def sync_app_database_url(self) -> str:

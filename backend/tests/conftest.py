@@ -17,6 +17,7 @@ def _isolate_dev_cloud_adapters(monkeypatch: pytest.MonkeyPatch) -> Generator[No
     monkeypatch.setenv("STORAGE_BACKEND", "local")
     monkeypatch.setenv("JOB_RUNNER", "background")
     monkeypatch.setenv("SMS_PROVIDER", "console")
+    monkeypatch.setenv("EMAIL_PROVIDER", "console")
     get_settings.cache_clear()
     reset_cache_backend()
     yield
