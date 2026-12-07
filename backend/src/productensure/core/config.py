@@ -71,6 +71,14 @@ class Settings(BaseSettings):
     msg91_template_id_onboarding: str = ""
     msg91_template_id_fraud_report: str = ""
 
+    email_provider: Literal["console", "smtp"] = "console"
+    smtp_host: str = ""
+    smtp_port: int = 587
+    smtp_user: str = ""
+    smtp_password: str = ""
+    smtp_from: str = ""
+    smtp_use_tls: bool = True
+
     allowed_b2b_origin: str = "http://localhost:5173,http://127.0.0.1:5173"
     verify_origin: str = "http://127.0.0.1:8000"
     public_verify_base_url: str = "https://verify.productensure.com"
@@ -102,7 +110,7 @@ class Settings(BaseSettings):
     fraud_impossible_travel_hours: int = 2
     scan_dedup_window_minutes: int = 10
     pdf_presigned_ttl_seconds: int = 300
-    pdf_retention_days: int = 30
+    pdf_retention_days: int = 90
 
     @property
     def allowed_b2b_origins(self) -> list[str]:

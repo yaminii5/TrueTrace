@@ -5,9 +5,11 @@ from typing import Any, Protocol
 
 from fastapi import BackgroundTasks
 
+from productensure.core.config import get_settings
+
 
 class JobRunner(Protocol):
-    """Minimal task dispatch interface decouples routes from Celery during local dev."""
+    """Minimal task dispatch interface decoupling routes from Celery during local dev."""
 
     def enqueue(self, fn: Callable[..., Any], *args: Any, **kwargs: Any) -> None:
         """Schedule a callable for background execution."""
@@ -27,10 +29,27 @@ class BackgroundTaskJobRunner:
             fn(*args, **kwargs)
 
 
-def get_job_runner(background_tasks: BackgroundTasks) -> JobRunner:
-    """Return active JobRunner based on configuration.
+class CeleryJobRunner:
+    """Dispatches supported background jobs to Celery workers over Redis broker."""
 
-    Phase 9 switches to Celery dispatch when JOB_RUNNER=celery while local dev
-    runs via FastAPI BackgroundTasks.
-    """
+    def enqueue(self, fn: Callable[..., Any], *args: Any, **kwargs: Any) -> None:
+        task_name = getattr(fn, "__name__", "")
+        if task_name == "run_qr_generation_job":
+            from productensure.workers.tasks import generate_qr_job_task
+
+            job_id = args[0] if args else kwargs["job_id"]
+            chunk_size = kwargs.get("chunk_size")
+            if chunk_size is not None:
+                generate_qr_job_task.delay(str(job_id), chunk_size=int(chunk_size))
+            else:
+                generate_qr_job_task.delay(str(job_id))
+            return
+
+        raise ValueError(f"Unsupported Celery task dispatch target: {fn!r}")
+
+
+def get_job_runner(background_tasks: BackgroundTasks) -> JobRunner:
+    """Return active JobRunner based on `JOB_RUNNER` setting (`background` or `celery`)."""
+    if get_settings().job_runner == "celery":
+        return CeleryJobRunner()
     return BackgroundTaskJobRunner(background_tasks)

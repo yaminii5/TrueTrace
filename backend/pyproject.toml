@@ -56,8 +56,12 @@ plugins = ["pydantic.mypy"]
 warn_unused_configs = true
 
 [[tool.mypy.overrides]]
-module = ["boto3", "botocore.*", "reportlab.*", "segno"]
+module = ["boto3", "botocore.*", "celery", "celery.*", "reportlab.*", "segno"]
 ignore_missing_imports = true
+
+[[tool.mypy.overrides]]
+module = ["productensure.workers.*"]
+disallow_untyped_decorators = false
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

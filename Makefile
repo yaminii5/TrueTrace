@@ -1,6 +1,6 @@
 # ProductEnsure Monorepo Commands (Native Local Dev First; Docker reserved for Phase 9)
 
-.PHONY: help backend-lint backend-typecheck backend-test backend-dev frontend-dev migrate seed-demo docker-up docker-down
+.PHONY: help backend-lint backend-typecheck backend-test backend-dev celery-worker celery-beat frontend-dev migrate seed-demo docker-up docker-down
 
 PYTHON := backend/.venv/Scripts/python.exe
 ifeq ($(wildcard $(PYTHON)),)
@@ -21,6 +21,12 @@ help:
 
 backend-dev:
 	cd backend && ../$(PYTHON) -m uvicorn productensure.main:app --reload --host 127.0.0.1 --port 8000
+
+celery-worker:
+	cd backend && ../$(PYTHON) -m celery -A productensure.workers.celery_app:celery_app worker --loglevel=info --pool=solo
+
+celery-beat:
+	cd backend && ../$(PYTHON) -m celery -A productensure.workers.celery_app:celery_app beat --loglevel=info
 
 frontend-dev:
 	cd frontend && npm run dev

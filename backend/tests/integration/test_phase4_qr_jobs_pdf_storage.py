@@ -239,6 +239,7 @@ def test_phase4_qr_jobs_end_to_end_concurrent_capacity_and_purge(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     """Exercise Phase 4 QR reservation concurrency, async PDF generation, signed DL & purge."""
+    monkeypatch.setenv("STORAGE_BACKEND", "local")
     monkeypatch.setenv("LOCAL_STORAGE_DIR", str(tmp_path))
     monkeypatch.setenv("JOB_RUNNER", "background")
     get_settings.cache_clear()
@@ -658,7 +659,7 @@ def test_phase4_qr_jobs_end_to_end_concurrent_capacity_and_purge(
             assert failed_job.failure_reason is not None
             assert refund_b.generated_units == 2  # 6 reserved - 4 refunded == 2 minted units
 
-        # Complete another job on remaining capacity & verify 30-day retention sweep
+        # Complete another job on remaining capacity & verify configured retention sweep
         r_purge_job = client.post(
             f"/api/v1/batches/{refund_batch_id}/qr-jobs",
             headers={**mgr_hdr, "Idempotency-Key": str(uuid.uuid4())},
@@ -675,7 +676,7 @@ def test_phase4_qr_jobs_end_to_end_concurrent_capacity_and_purge(
             purged = qr_jobs_service.purge_expired_qr_pdfs(
                 app_db,
                 storage=get_storage_provider(),
-                now=datetime.now(UTC) + timedelta(days=31),
+                now=datetime.now(UTC) + timedelta(days=get_settings().pdf_retention_days + 1),
                 company_id=mfr_a_id,
             )
             app_db.commit()

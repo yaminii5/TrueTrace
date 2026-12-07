@@ -466,7 +466,7 @@ def purge_expired_qr_pdfs(
     now: datetime | None = None,
     company_id: uuid.UUID | None = None,
 ) -> int:
-    """Delete PDF files past 30-day retention deadline and mark `pdf_deleted_at`."""
+    """Delete PDF files past configured retention deadline and mark `pdf_deleted_at`."""
     ref_now = now or datetime.now(UTC)
     stmt = select(QrGenerationJob).where(
         QrGenerationJob.status == JobStatus.COMPLETED,
