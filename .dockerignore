@@ -1,0 +1,16 @@
+.git
+.github
+.pytest_cache
+.mypy_cache
+.ruff_cache
+**/__pycache__
+**/*.pyc
+**/.venv
+**/node_modules
+frontend/dist
+backend/.local_storage
+backend/.env
+backend/.env.*
+!backend/.env.example
+infra/nginx/certs/*.pem
+infra/nginx/certs/*.key

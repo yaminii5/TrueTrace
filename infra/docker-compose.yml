@@ -1,0 +1,148 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: productensure
+      POSTGRES_USER: pe_migrator
+      POSTGRES_PASSWORD: ${POSTGRES_MIGRATOR_PASSWORD:-pe_migrator_dev_pw}
+    volumes:
+      - pg_data:/var/lib/postgresql/data
+      - ./postgres/init-roles.sql:/docker-entrypoint-initdb.d/01-init-roles.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U pe_migrator -d productensure"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  redis:
+    image: redis:7-alpine
+    profiles: ["local-infra"]
+    restart: unless-stopped
+    command: ["redis-server", "--appendonly", "yes"]
+    volumes:
+      - redis_data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  minio:
+    image: minio/minio:latest
+    profiles: ["local-infra"]
+    restart: unless-stopped
+    command: server /data --console-address ":9001"
+    environment:
+      MINIO_ROOT_USER: ${MINIO_ROOT_USER:-minioadmin}
+      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD:-minioadmin}
+    ports:
+      - "9000:9000"
+      - "9001:9001"
+    volumes:
+      - minio_data:/data
+
+  backend:
+    build:
+      context: ..
+      dockerfile: backend/Dockerfile
+    image: productensure-backend:latest
+    restart: unless-stopped
+    env_file:
+      - ../backend/.env
+    environment:
+      DATABASE_URL: ${DOCKER_DATABASE_URL:-postgresql+psycopg://pe_app:pe_app_dev_pw@postgres:5432/productensure}
+      MIGRATOR_DATABASE_URL: ${DOCKER_MIGRATOR_DATABASE_URL:-postgresql+psycopg://pe_migrator:pe_migrator_dev_pw@postgres:5432/productensure}
+      JOB_RUNNER: ${DOCKER_JOB_RUNNER:-celery}
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  celery-worker:
+    build:
+      context: ..
+      dockerfile: backend/Dockerfile
+    image: productensure-backend:latest
+    restart: unless-stopped
+    command:
+      [
+        "celery",
+        "-A",
+        "productensure.workers.celery_app:celery_app",
+        "worker",
+        "--loglevel=info",
+        "--concurrency=4",
+      ]
+    env_file:
+      - ../backend/.env
+    environment:
+      DATABASE_URL: ${DOCKER_DATABASE_URL:-postgresql+psycopg://pe_app:pe_app_dev_pw@postgres:5432/productensure}
+      MIGRATOR_DATABASE_URL: ${DOCKER_MIGRATOR_DATABASE_URL:-postgresql+psycopg://pe_migrator:pe_migrator_dev_pw@postgres:5432/productensure}
+      JOB_RUNNER: ${DOCKER_JOB_RUNNER:-celery}
+    depends_on:
+      postgres:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "python -c \"import socket; s=socket.create_connection(('backend', 8000), 2); s.close()\" || exit 1"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+
+  celery-beat:
+    build:
+      context: ..
+      dockerfile: backend/Dockerfile
+    image: productensure-backend:latest
+    restart: unless-stopped
+    command:
+      [
+        "celery",
+        "-A",
+        "productensure.workers.celery_app:celery_app",
+        "beat",
+        "--loglevel=info",
+        "--schedule=/tmp/celerybeat-schedule",
+      ]
+    env_file:
+      - ../backend/.env
+    environment:
+      DATABASE_URL: ${DOCKER_DATABASE_URL:-postgresql+psycopg://pe_app:pe_app_dev_pw@postgres:5432/productensure}
+      MIGRATOR_DATABASE_URL: ${DOCKER_MIGRATOR_DATABASE_URL:-postgresql+psycopg://pe_migrator:pe_migrator_dev_pw@postgres:5432/productensure}
+      JOB_RUNNER: ${DOCKER_JOB_RUNNER:-celery}
+    depends_on:
+      postgres:
+        condition: service_healthy
+    healthcheck:
+      disable: true
+
+  frontend:
+    build:
+      context: ..
+      dockerfile: frontend/Dockerfile
+      args:
+        VITE_API_BASE_URL: ${VITE_API_BASE_URL:-}
+    image: productensure-frontend:latest
+    restart: unless-stopped
+
+  nginx:
+    image: nginx:1.27-alpine
+    restart: unless-stopped
+    command: ["/bin/sh", "-c", "sh /etc/nginx/40-enable-tls.sh && exec nginx -g 'daemon off;'"]
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./nginx/conf.d:/etc/nginx/conf.d
+      - ./nginx/tls.conf.template:/etc/nginx/tls.conf.template:ro
+      - ./nginx/40-enable-tls.sh:/etc/nginx/40-enable-tls.sh:ro
+      - ./nginx/certs:/etc/nginx/certs:ro
+    depends_on:
+      backend:
+        condition: service_healthy
+      frontend:
+        condition: service_healthy
+
+volumes:
+  pg_data:
+  redis_data:
+  minio_data:

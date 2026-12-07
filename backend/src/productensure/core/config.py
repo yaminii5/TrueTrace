@@ -8,7 +8,21 @@ from typing import Literal
 from pydantic import BaseModel, Field
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
-BACKEND_DIR = Path(__file__).resolve().parents[3]
+
+def _resolve_backend_dir() -> Path:
+    """Resolve backend root containing `fixtures/` in both editable dev and Docker installs."""
+    candidates = [
+        Path(__file__).resolve().parents[3],
+        Path.cwd(),
+        Path("/app"),
+    ]
+    for candidate in candidates:
+        if (candidate / "fixtures").is_dir():
+            return candidate
+    return candidates[0]
+
+
+BACKEND_DIR = _resolve_backend_dir()
 
 
 class QRKeyConfig(BaseModel):
