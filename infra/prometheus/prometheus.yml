@@ -1,0 +1,17 @@
+# Example Prometheus scrape configuration for private/internal monitoring.
+# Mount alongside infra/prometheus/alerts.yml inside your private VPC or Docker network.
+# Never expose Prometheus or /metrics on public internet DNS routes.
+
+global:
+  scrape_interval: 15s
+  evaluation_interval: 15s
+
+rule_files:
+  - alerts.yml
+
+scrape_configs:
+  - job_name: productensure-backend
+    metrics_path: /metrics
+    static_configs:
+      - targets:
+          - backend:8000

@@ -5,15 +5,16 @@ from datetime import UTC, datetime, timedelta
 
 import pytest
 from fastapi.testclient import TestClient
-from scripts.seed import run_seed
+from scripts.seed import bootstrap_prod_super_admin, run_seed
 from sqlalchemy import create_engine, delete, select, text
 from sqlalchemy.orm import Session
 
 from productensure.core.config import get_settings
 from productensure.core.errors import AppError
+from productensure.core.security import verify_password
 from productensure.main import create_app
 from productensure.models.auth import IdempotencyRecord, User
-from productensure.models.enums import IdempotencyStatus, UserStatus
+from productensure.models.enums import IdempotencyStatus, PlatformRole, UserStatus
 from productensure.services.idempotency import (
     abandon_idempotency_key,
     build_replay_response,
@@ -54,6 +55,66 @@ def test_seed_idempotency_regions_and_categories() -> None:
     regions2, cats2, _ = run_seed(include_demo=False)
     assert regions2 == regions
     assert cats2 == cats
+
+
+def test_prod_super_admin_bootstrap_idempotency_and_guards() -> None:
+    settings = get_settings()
+    migrator_engine = create_engine(settings.sync_migrator_database_url, future=True)
+    suffix = uuid.uuid4().hex[:8]
+    admin_email = f"Prod.Admin+{suffix}@example.com"
+    non_admin_email = f"regular-{suffix}@example.com"
+    admin_pw = "Phase9ProdAdmin#2026Safe"
+
+    try:
+        with Session(migrator_engine) as s:
+            created = bootstrap_prod_super_admin(
+                s,
+                email=admin_email,
+                password=admin_pw,
+                settings=settings,
+            )
+            assert created is True
+            s.commit()
+
+            # Second call is idempotent
+            created_again = bootstrap_prod_super_admin(
+                s,
+                email=admin_email.lower(),
+                password=admin_pw,
+                settings=settings,
+            )
+            assert created_again is False
+
+            usr = s.scalar(select(User).where(User.email == admin_email.lower()))
+            assert usr is not None
+            assert usr.platform_role == PlatformRole.SUPER_ADMIN
+            assert usr.status == UserStatus.ACTIVE
+            assert usr.password_hash is not None and verify_password(usr.password_hash, admin_pw)
+
+            # Non-SUPER_ADMIN collision refuses elevation
+            s.add(
+                User(
+                    id=uuid.uuid4(),
+                    email=non_admin_email,
+                    platform_role=PlatformRole.NONE,
+                    status=UserStatus.ACTIVE,
+                )
+            )
+            s.commit()
+            with pytest.raises(RuntimeError, match="refusing automatic privilege escalation"):
+                bootstrap_prod_super_admin(
+                    s,
+                    email=non_admin_email,
+                    password=admin_pw,
+                    settings=settings,
+                )
+    finally:
+        with Session(migrator_engine) as s:
+            s.execute(
+                delete(User).where(User.email.in_([admin_email.lower(), non_admin_email]))
+            )
+            s.commit()
+        migrator_engine.dispose()
 
 
 def test_idempotency_claim_replay_conflict_reclaim_and_cleanup() -> None:

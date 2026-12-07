@@ -8,18 +8,19 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import uuid
 from datetime import UTC, date, datetime
 from decimal import Decimal
 from pathlib import Path
 
-from argon2 import PasswordHasher
 from sqlalchemy import select
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.orm import Session
 
-from productensure.core.config import BACKEND_DIR, get_settings
+from productensure.core.config import BACKEND_DIR, Settings, get_settings
 from productensure.core.database import build_engine
+from productensure.core.security import hash_password, validate_password_strength
 from productensure.models import (
     Batch,
     Category,
@@ -38,7 +39,6 @@ from productensure.models import (
 )
 
 DEMO_PASSWORD = "TrueTraceDemo#2026"
-_ph = PasswordHasher()
 
 
 def seed_region_centroids(session: Session) -> int:
@@ -137,9 +137,53 @@ def _get_or_create_company(
     return company
 
 
+def bootstrap_prod_super_admin(
+    session: Session,
+    *,
+    email: str,
+    password: str,
+    settings: Settings | None = None,
+) -> bool:
+    """Idempotently create the initial production SUPER_ADMIN without demo companies.
+
+    Returns True if a new SUPER_ADMIN user was created, False if already present.
+    """
+    cfg = settings or get_settings()
+    normalized = email.strip().lower()
+    if "@" not in normalized or "." not in normalized.split("@")[-1]:
+        raise ValueError("Invalid SUPER_ADMIN email format.")
+    if cfg.environment == "prod" and normalized.endswith(".local"):
+        raise ValueError("Refusing to create a .local SUPER_ADMIN email when ENVIRONMENT=prod.")
+
+    validate_password_strength(password, cfg)
+
+    existing = session.execute(select(User).where(User.email == normalized)).scalar_one_or_none()
+    if existing is not None:
+        if existing.platform_role != PlatformRole.SUPER_ADMIN:
+            raise RuntimeError(
+                f"Existing user '{normalized}' has platform_role={existing.platform_role.value}; "
+                "refusing automatic privilege escalation."
+            )
+        return False
+
+    pw_hash = hash_password(password)
+    session.add(
+        User(
+            id=uuid.uuid4(),
+            email=normalized,
+            phone=None,
+            password_hash=pw_hash,
+            platform_role=PlatformRole.SUPER_ADMIN,
+            status=UserStatus.ACTIVE,
+        )
+    )
+    session.flush()
+    return True
+
+
 def seed_demo_chain(session: Session) -> None:
     """Seed 1 Super Admin and a complete 5-tier authorized supply-chain demo."""
-    pw_hash = _ph.hash(DEMO_PASSWORD)
+    pw_hash = hash_password(DEMO_PASSWORD)
     lubricants = session.execute(
         select(Category).where(Category.slug == "automotive-lubricants")
     ).scalar_one()
@@ -317,8 +361,13 @@ def seed_demo_chain(session: Session) -> None:
         prev_user = usr
 
 
-def run_seed(*, include_demo: bool = False) -> tuple[int, int, bool]:
-    """Execute base seed (regions + categories) and optional non-prod 5-tier demo seed."""
+def run_seed(
+    *,
+    include_demo: bool = False,
+    super_admin_email: str | None = None,
+    super_admin_password: str | None = None,
+) -> tuple[int, int, bool]:
+    """Execute base seed (regions + categories) and optional prod admin / non-prod demo seed."""
     settings = get_settings()
     if include_demo and settings.environment == "prod":
         raise RuntimeError("Refusing to run --demo seed when ENVIRONMENT=prod.")
@@ -328,6 +377,17 @@ def run_seed(*, include_demo: bool = False) -> tuple[int, int, bool]:
         with Session(engine) as session:
             region_count = seed_region_centroids(session)
             category_count = seed_categories(session)
+            if super_admin_email is not None or super_admin_password is not None:
+                if not super_admin_email or not super_admin_password:
+                    raise ValueError(
+                        "Both SUPER_ADMIN email and password must be supplied for --prod-admin."
+                    )
+                bootstrap_prod_super_admin(
+                    session,
+                    email=super_admin_email,
+                    password=super_admin_password,
+                    settings=settings,
+                )
             if include_demo:
                 seed_demo_chain(session)
             session.commit()
@@ -343,8 +403,30 @@ def main() -> None:
         action="store_true",
         help="Also seed 1 Super Admin + 5-tier demo company chain (non-prod only).",
     )
+    parser.add_argument(
+        "--prod-admin",
+        action="store_true",
+        help=(
+            "Idempotently bootstrap initial production SUPER_ADMIN using "
+            "SUPER_ADMIN_EMAIL and SUPER_ADMIN_PASSWORD env vars (or --admin-email)."
+        ),
+    )
+    parser.add_argument(
+        "--admin-email",
+        default=None,
+        help="Optional email override for --prod-admin (defaults to SUPER_ADMIN_EMAIL env var).",
+    )
     args = parser.parse_args()
-    regions, cats, demo = run_seed(include_demo=args.demo)
+    admin_email: str | None = None
+    admin_password: str | None = None
+    if args.prod_admin:
+        admin_email = args.admin_email or os.getenv("SUPER_ADMIN_EMAIL", "")
+        admin_password = os.getenv("SUPER_ADMIN_PASSWORD", "")
+    regions, cats, demo = run_seed(
+        include_demo=args.demo,
+        super_admin_email=admin_email,
+        super_admin_password=admin_password,
+    )
     print(f"Seed complete: {regions} regions, {cats} categories, demo={demo}")
 
 

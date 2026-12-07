@@ -1,0 +1,46 @@
+# Prometheus Alerting Rules for TrueTrace / ProductEnsure (Phase 9.3)
+# Metrics source: FastAPI GET /metrics (internal/private network only)
+
+groups:
+  - name: productensure_security_alarms
+    interval: 30s
+    rules:
+      - alert: ProductEnsureInvalidQrBurst
+        expr: increase(productensure_verify_invalid_alarm_total[5m]) > 0
+        for: 0m
+        labels:
+          severity: warning
+          service: productensure
+        annotations:
+          summary: "High invalid QR attempt burst detected on /v/*"
+          description: >-
+            One or more IP addresses exceeded VERIFY_INVALID_ALARM_IP_PER_MIN (default 30/min)
+            on public QR verification without tripping customer 429s. Inspect reverse-proxy
+            and application logs for enumeration/brute-force activity.
+
+      - alert: ProductEnsureBeaconReplayBurst
+        expr: increase(productensure_verify_beacon_replay_alarm_total[5m]) > 0
+        for: 0m
+        labels:
+          severity: warning
+          service: productensure
+        annotations:
+          summary: "Repeated scan-beacon nonce replay burst detected"
+          description: >-
+            An IP replayed scan nonces more than 50 times in 1 minute on POST /api/v1/scan-events.
+            Replays are idempotently ignored after the first write, but alert Ops/Fraud.
+
+  - name: productensure_availability
+    interval: 30s
+    rules:
+      - alert: ProductEnsureBackendScrapeDown
+        expr: up{job="productensure-backend"} == 0
+        for: 1m
+        labels:
+          severity: critical
+          service: productensure
+        annotations:
+          summary: "ProductEnsure backend /metrics target is unreachable"
+          description: >-
+            Prometheus has failed to scrape productensure-backend /metrics for 1 minute.
+            Check container health and /readyz (DB + Redis).

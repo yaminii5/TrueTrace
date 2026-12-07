@@ -50,10 +50,13 @@ Thumbs.db
 .coverage
 htmlcov/
 
-# Terraform
+# Terraform & Backups
 infra/.terraform/
 infra/terraform.tfstate*
 infra/*.tfstate*
 infra/*.tfplan
+infra/terraform.tfvars
+infra/backups/
+*.dump
 /.vs/TrueTrace/FileContentIndex
 /.vs

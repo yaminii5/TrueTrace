@@ -1,0 +1,21 @@
+# Copy to terraform.tfvars (never commit real secrets/tokens) before running terraform plan/apply.
+environment = "prod"
+
+# --- Cloudflare Free Plan (DNS + WAF + 1 rate limit rule) ---
+enable_cloudflare    = true
+cloudflare_api_token = "replace-with-scoped-cloudflare-token"
+cloudflare_zone_id   = "replace-with-cloudflare-zone-id"
+root_domain          = "yourdomain.com"
+origin_target        = "your-api-origin.onrender.com" # or VPS IPv4 address
+
+# --- Backblaze B2 Private Bucket ---
+enable_b2             = true
+b2_application_key_id = "replace-with-b2-key-id"
+b2_application_key    = "replace-with-b2-app-key"
+b2_bucket_name        = "productensure-pdfs"
+pdf_retention_days    = 90
+
+# --- Managed PostgreSQL 15+ & Redis ---
+database_app_url      = "postgresql+psycopg://pe_app:CHANGE_ME@db.example.com:5432/productensure?sslmode=require"
+database_migrator_url = "postgresql+psycopg://pe_migrator:CHANGE_ME@db.example.com:5432/productensure?sslmode=require"
+redis_url             = "rediss://default:CHANGE_ME@your-redis-host:13802"
