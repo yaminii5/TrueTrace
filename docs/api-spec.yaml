@@ -1,0 +1,7245 @@
+openapi: 3.1.0
+info:
+  title: ProductEnsure
+  version: 0.1.0
+paths:
+  /v/{path}:
+    head:
+      tags:
+      - public-verify-html
+      summary: Verify Head Route
+      description: Return security headers only without cookies, nonces, or DB/Redis
+        writes (§10.2).
+      operationId: verify_head_route_v__path__head
+      parameters:
+      - name: path
+        in: path
+        required: true
+        schema:
+          type: string
+          title: Path
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema: {}
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+    get:
+      tags:
+      - public-verify-html
+      summary: Verify Page Route
+      description: Server-render zero-JS customer verification result page always
+        returning 200 (§10.1).
+      operationId: verify_page_route_v__path__get
+      parameters:
+      - name: path
+        in: path
+        required: true
+        schema:
+          type: string
+          title: Path
+      - name: pe_device
+        in: cookie
+        required: false
+        schema:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Pe Device
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            text/html:
+              schema:
+                type: string
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /report:
+    get:
+      tags:
+      - public-verify-html
+      summary: Public Report Page
+      description: Render public OTP fraud-report submission page (§7 & FRONTEND §B.3).
+      operationId: public_report_page_report_get
+      parameters:
+      - name: code
+        in: query
+        required: false
+        schema:
+          anyOf:
+          - type: string
+            maxLength: 200
+          - type: 'null'
+          title: Code
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            text/html:
+              schema:
+                type: string
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /privacy:
+    get:
+      tags:
+      - public-verify-html
+      summary: Public Privacy Page
+      description: Render public privacy notice & GeoLite2 CC BY-SA 4.0 attribution.
+      operationId: public_privacy_page_privacy_get
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            text/html:
+              schema:
+                type: string
+  /app:
+    get:
+      tags:
+      - public-verify-html
+      summary: Pwa Redirect
+      description: Redirect bare `/app` path cleanly to `/app/` for service-worker
+        scope parity.
+      operationId: pwa_redirect_app_get
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema: {}
+  /app/:
+    get:
+      tags:
+      - public-verify-html
+      summary: Pwa Shell Page
+      description: Serve Customer PWA scanner shell & issue `pe_device` cookie when
+        missing under limits.
+      operationId: pwa_shell_page_app__get
+      parameters:
+      - name: pe_device
+        in: cookie
+        required: false
+        schema:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Pe Device
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            text/html:
+              schema:
+                type: string
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /app/manifest.webmanifest:
+    get:
+      tags:
+      - public-verify-html
+      summary: Pwa Manifest Route
+      description: Serve PWA web app manifest from Verify Origin.
+      operationId: pwa_manifest_route_app_manifest_webmanifest_get
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema: {}
+  /app/sw.js:
+    get:
+      tags:
+      - public-verify-html
+      summary: Pwa Service Worker Route
+      description: Serve PWA Service Worker scoped cleanly to `/app/` without caching
+        verification APIs.
+      operationId: pwa_service_worker_route_app_sw_js_get
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema: {}
+  /healthz:
+    get:
+      tags:
+      - ops
+      summary: Healthz
+      description: Liveness probe performing zero external dependency checks.
+      operationId: healthz_healthz_get
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                additionalProperties:
+                  type: string
+                type: object
+                title: Response Healthz Healthz Get
+  /readyz:
+    get:
+      tags:
+      - ops
+      summary: Readyz
+      description: Readiness probe verifying Postgres and cache connectivity.
+      operationId: readyz_readyz_get
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema: {}
+  /metrics:
+    get:
+      tags:
+      - ops
+      summary: Metrics
+      description: Prometheus scrape endpoint.
+      operationId: metrics_metrics_get
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema: {}
+  /api/v1/auth/login:
+    post:
+      tags:
+      - auth
+      summary: Auth Login
+      description: Email + Argon2id password login (§1.1).
+      operationId: auth_login_api_v1_auth_login_post
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PasswordLoginRequest'
+        required: true
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LoginResponse'
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /api/v1/auth/otp/request:
+    post:
+      tags:
+      - auth
+      summary: Auth Otp Request
+      description: Request Mobile OTP login code identically regardless of registration
+        (§1.2).
+      operationId: auth_otp_request_api_v1_auth_otp_request_post
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/OtpRequestPayload'
+        required: true
+      responses:
+        '202':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OtpRequestResponse'
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /api/v1/auth/otp/verify:
+    post:
+      tags:
+      - auth
+      summary: Auth Otp Verify
+      description: Verify Mobile OTP and activate INVITED user on first login (§1.3).
+      operationId: auth_otp_verify_api_v1_auth_otp_verify_post
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/OtpVerifyRequest'
+        required: true
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LoginResponse'
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /api/v1/auth/select-company:
+    post:
+      tags:
+      - auth
+      summary: Auth Select Company
+      description: Select active company or platform mode from login_ticket or active
+        token (§1.4).
+      operationId: auth_select_company_api_v1_auth_select_company_post
+      security:
+      - HTTPBearer: []
+      parameters:
+      - name: pe_refresh
+        in: cookie
+        required: false
+        schema:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Pe Refresh
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SelectCompanyRequest'
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AccessTokenResponse'
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /api/v1/auth/refresh:
+    post:
+      tags:
+      - auth
+      summary: Auth Refresh
+      description: Rotate refresh cookie and issue new short-lived access token (§1.5).
+      operationId: auth_refresh_api_v1_auth_refresh_post
+      parameters:
+      - name: origin
+        in: header
+        required: false
+        schema:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Origin
+      - name: pe_refresh
+        in: cookie
+        required: false
+        schema:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Pe Refresh
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AccessTokenResponse'
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /api/v1/auth/logout:
+    post:
+      tags:
+      - auth
+      summary: Auth Logout
+      description: Revoke refresh token family and clear pe_refresh cookie (§1.6).
+      operationId: auth_logout_api_v1_auth_logout_post
+      parameters:
+      - name: pe_refresh
+        in: cookie
+        required: false
+        schema:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Pe Refresh
+      responses:
+        '204':
+          description: Successful Response
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /api/v1/auth/password/forgot:
+    post:
+      tags:
+      - auth
+      summary: Auth Password Forgot
+      description: Send password reset email unconditionally returning 202 (§1.7).
+      operationId: auth_password_forgot_api_v1_auth_password_forgot_post
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ForgotPasswordRequest'
+        required: true
+      responses:
+        '202':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                additionalProperties:
+                  type: string
+                type: object
+                title: Response Auth Password Forgot Api V1 Auth Password Forgot Post
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /api/v1/auth/password/reset:
+    post:
+      tags:
+      - auth
+      summary: Auth Password Reset
+      description: Reset password (or activate INVITE token) with policy enforcement
+        (§1.8).
+      operationId: auth_password_reset_api_v1_auth_password_reset_post
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ResetPasswordRequest'
+        required: true
+      responses:
+        '204':
+          description: Successful Response
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /api/v1/me:
+    get:
+      tags:
+      - auth
+      summary: Get Me
+      description: Return authenticated user & optional active company summary (allowed
+        if suspended, §1.9).
+      operationId: get_me_api_v1_me_get
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MeResponse'
+      security:
+      - HTTPBearer: []
+  /api/v1/companies/current:
+    get:
+      tags:
+      - auth
+      summary: Get Current Company
+      description: Return full active company details (allowed when company is suspended,
+        §1.10).
+      operationId: get_current_company_api_v1_companies_current_get
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CurrentCompanyResponse'
+      security:
+      - HTTPBearer: []
+  /api/v1/company/members:
+    get:
+      tags:
+      - members
+      summary: List Members Route
+      description: List paginated members of the active company (COMPANY_ADMIN only,
+        §2.1).
+      operationId: list_members_route_api_v1_company_members_get
+      security:
+      - HTTPBearer: []
+      parameters:
+      - name: cursor
+        in: query
+        required: false
+        schema:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Cursor
+      - name: limit
+        in: query
+        required: false
+        schema:
+          type: integer
+          maximum: 100
+          minimum: 1
+          default: 20
+          title: Limit
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PageResponse_MemberItemResponse_'
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+    post:
+      tags:
+      - members
+      summary: Invite Member Route
+      description: Invite or attach a user to the active company [I] (COMPANY_ADMIN
+        only, §2.2).
+      operationId: invite_member_route_api_v1_company_members_post
+      security:
+      - HTTPBearer: []
+      parameters:
+      - name: Idempotency-Key
+        in: header
+        required: false
+        schema:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Idempotency-Key
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/InviteMemberRequest'
+      responses:
+        '202':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/InviteMemberResponse'
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /api/v1/company/members/{user_id}:
+    patch:
+      tags:
+      - members
+      summary: Update Member Route
+      description: Update a team member's role guarding against removing the last
+        CA (§2.3).
+      operationId: update_member_route_api_v1_company_members__user_id__patch
+      security:
+      - HTTPBearer: []
+      parameters:
+      - name: user_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+          title: User Id
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateMemberRoleRequest'
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MemberItemResponse'
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+    delete:
+      tags:
+      - members
+      summary: Remove Member Route
+      description: Remove a team member guarding against self-removal or last CA (§2.4).
+      operationId: remove_member_route_api_v1_company_members__user_id__delete
+      security:
+      - HTTPBearer: []
+      parameters:
+      - name: user_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+          title: User Id
+      responses:
+        '204':
+          description: Successful Response
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /api/v1/categories:
+    get:
+      tags:
+      - partners
+      summary: List Categories Route
+      description: List active industry categories readable by any active tenant user
+        (§2.5).
+      operationId: list_categories_route_api_v1_categories_get
+      security:
+      - HTTPBearer: []
+      parameters:
+      - name: q
+        in: query
+        required: false
+        schema:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Q
+      - name: cursor
+        in: query
+        required: false
+        schema:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Cursor
+      - name: limit
+        in: query
+        required: false
+        schema:
+          type: integer
+          maximum: 100
+          minimum: 1
+          default: 20
+          title: Limit
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PageResponse_CategoryResponse_'
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /api/v1/partners:
+    get:
+      tags:
+      - partners
+      summary: List Partners Route
+      description: List authorized partners visible to active company per database.md
+        §4 (§2.6).
+      operationId: list_partners_route_api_v1_partners_get
+      security:
+      - HTTPBearer: []
+      parameters:
+      - name: brand_id
+        in: query
+        required: false
+        schema:
+          anyOf:
+          - type: string
+            format: uuid
+          - type: 'null'
+          title: Brand Id
+      - name: type
+        in: query
+        required: false
+        schema:
+          anyOf:
+          - $ref: '#/components/schemas/CompanyType'
+          - type: 'null'
+          title: Type
+      - name: status
+        in: query
+        required: false
+        schema:
+          anyOf:
+          - $ref: '#/components/schemas/PartnerLinkStatus'
+          - type: 'null'
+          title: Status
+      - name: q
+        in: query
+        required: false
+        schema:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Q
+      - name: cursor
+        in: query
+        required: false
+        schema:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Cursor
+      - name: limit
+        in: query
+        required: false
+        schema:
+          type: integer
+          maximum: 100
+          minimum: 1
+          default: 20
+          title: Limit
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PageResponse_PartnerLinkResponse_'
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+    post:
+      tags:
+      - partners
+      summary: Add Partner Route
+      description: Create or link downstream partner with GSTIN/contact deduplication
+        [I] (§2.7).
+      operationId: add_partner_route_api_v1_partners_post
+      security:
+      - HTTPBearer: []
+      parameters:
+      - name: Idempotency-Key
+        in: header
+        required: false
+        schema:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Idempotency-Key
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AddPartnerRequest'
+      responses:
+        '201':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PartnerLinkResponse'
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /api/v1/partners/brands:
+    get:
+      tags:
+      - partners
+      summary: List Authorized Brands Route
+      description: List active brand manufacturers linked to the active upstream company.
+      operationId: list_authorized_brands_route_api_v1_partners_brands_get
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                items:
+                  $ref: '#/components/schemas/AuthorizedBrandResponse'
+                type: array
+                title: Response List Authorized Brands Route Api V1 Partners Brands
+                  Get
+      security:
+      - HTTPBearer: []
+  /api/v1/partners/{partner_company_id}/approve:
+    post:
+      tags:
+      - partners
+      summary: Approve Partner Route
+      description: Manufacturer approves a PENDING_APPROVAL partner link [I] (§2.8).
+      operationId: approve_partner_route_api_v1_partners__partner_company_id__approve_post
+      security:
+      - HTTPBearer: []
+      parameters:
+      - name: partner_company_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+          title: Partner Company Id
+      - name: Idempotency-Key
+        in: header
+        required: false
+        schema:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Idempotency-Key
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PartnerLinkResponse'
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /api/v1/partners/{partner_company_id}/reject:
+    post:
+      tags:
+      - partners
+      summary: Reject Partner Route
+      description: Manufacturer terminally rejects a PENDING_APPROVAL partner link
+        [I] (§2.9).
+      operationId: reject_partner_route_api_v1_partners__partner_company_id__reject_post
+      security:
+      - HTTPBearer: []
+      parameters:
+      - name: partner_company_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+          title: Partner Company Id
+      - name: Idempotency-Key
+        in: header
+        required: false
+        schema:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Idempotency-Key
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ReasonRequest'
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PartnerLinkResponse'
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /api/v1/partners/{partner_company_id}/suspend:
+    post:
+      tags:
+      - partners
+      summary: Suspend Partner Route
+      description: Brand-level kill-switch suspending only this brand's partner link
+        [I] (§2.10).
+      operationId: suspend_partner_route_api_v1_partners__partner_company_id__suspend_post
+      security:
+      - HTTPBearer: []
+      parameters:
+      - name: partner_company_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+          title: Partner Company Id
+      - name: Idempotency-Key
+        in: header
+        required: false
+        schema:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Idempotency-Key
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ReasonRequest'
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PartnerLinkResponse'
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /api/v1/partners/{partner_company_id}/reactivate:
+    post:
+      tags:
+      - partners
+      summary: Reactivate Partner Route
+      description: Reactivate a suspended partner link (fails if terminally REJECTED)
+        [I] (§2.11).
+      operationId: reactivate_partner_route_api_v1_partners__partner_company_id__reactivate_post
+      security:
+      - HTTPBearer: []
+      parameters:
+      - name: partner_company_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+          title: Partner Company Id
+      - name: Idempotency-Key
+        in: header
+        required: false
+        schema:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Idempotency-Key
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ReasonRequest'
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PartnerLinkResponse'
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /api/v1/partner-invites:
+    post:
+      tags:
+      - partners
+      summary: Create Partner Invite Route
+      description: Generate downstream retailer/dealer invite link [I] (§2.12).
+      operationId: create_partner_invite_route_api_v1_partner_invites_post
+      security:
+      - HTTPBearer: []
+      parameters:
+      - name: Idempotency-Key
+        in: header
+        required: false
+        schema:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Idempotency-Key
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreatePartnerInviteRequest'
+      responses:
+        '201':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PartnerInviteResponse'
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /api/v1/onboarding/otp:
+    post:
+      tags:
+      - onboarding
+      summary: Onboarding Otp Route
+      description: Validate invite token and send Mobile OTP for shop self-onboarding
+        (§2.13).
+      operationId: onboarding_otp_route_api_v1_onboarding_otp_post
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/OnboardingOtpRequest'
+        required: true
+      responses:
+        '202':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OtpRequestResponse'
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /api/v1/onboarding/retailer:
+    post:
+      tags:
+      - onboarding
+      summary: Onboarding Retailer Route
+      description: Complete OTP-verified retailer onboarding with multi-brand deduplication
+        (§2.14).
+      operationId: onboarding_retailer_route_api_v1_onboarding_retailer_post
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/OnboardingRetailerRequest'
+        required: true
+      responses:
+        '201':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OnboardingRetailerResponse'
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /api/v1/products:
+    get:
+      tags:
+      - products
+      summary: List Products Route
+      description: List paginated manufacturer SKUs (§3.1).
+      operationId: list_products_route_api_v1_products_get
+      security:
+      - HTTPBearer: []
+      parameters:
+      - name: q
+        in: query
+        required: false
+        schema:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Q
+      - name: sku
+        in: query
+        required: false
+        schema:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Sku
+      - name: category_id
+        in: query
+        required: false
+        schema:
+          anyOf:
+          - type: string
+            format: uuid
+          - type: 'null'
+          title: Category Id
+      - name: cursor
+        in: query
+        required: false
+        schema:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Cursor
+      - name: limit
+        in: query
+        required: false
+        schema:
+          type: integer
+          maximum: 100
+          minimum: 1
+          default: 20
+          title: Limit
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PageResponse_ProductResponse_'
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+    post:
+      tags:
+      - products
+      summary: Create Product Route
+      description: Create a product SKU under the active manufacturer [I] (§3.2).
+      operationId: create_product_route_api_v1_products_post
+      security:
+      - HTTPBearer: []
+      parameters:
+      - name: Idempotency-Key
+        in: header
+        required: false
+        schema:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Idempotency-Key
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateProductRequest'
+      responses:
+        '201':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProductResponse'
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /api/v1/products/{product_id}:
+    get:
+      tags:
+      - products
+      summary: Get Product Route
+      description: Fetch a single product SKU owned by the active manufacturer (§3.3).
+      operationId: get_product_route_api_v1_products__product_id__get
+      security:
+      - HTTPBearer: []
+      parameters:
+      - name: product_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+          title: Product Id
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProductResponse'
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+    patch:
+      tags:
+      - products
+      summary: Update Product Route
+      description: Update product fields for the active manufacturer (§3.4).
+      operationId: update_product_route_api_v1_products__product_id__patch
+      security:
+      - HTTPBearer: []
+      parameters:
+      - name: product_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+          title: Product Id
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateProductRequest'
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProductResponse'
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+    delete:
+      tags:
+      - products
+      summary: Delete Product Route
+      description: Delete an unused product SKU (fails 409 HAS_BATCHES if batches
+        exist, §3.5).
+      operationId: delete_product_route_api_v1_products__product_id__delete
+      security:
+      - HTTPBearer: []
+      parameters:
+      - name: product_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+          title: Product Id
+      responses:
+        '204':
+          description: Successful Response
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /api/v1/batches:
+    get:
+      tags:
+      - batches
+      summary: List Batches Route
+      description: List paginated production batches for the active manufacturer (§3.6).
+      operationId: list_batches_route_api_v1_batches_get
+      security:
+      - HTTPBearer: []
+      parameters:
+      - name: product_id
+        in: query
+        required: false
+        schema:
+          anyOf:
+          - type: string
+            format: uuid
+          - type: 'null'
+          title: Product Id
+      - name: cursor
+        in: query
+        required: false
+        schema:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Cursor
+      - name: limit
+        in: query
+        required: false
+        schema:
+          type: integer
+          maximum: 100
+          minimum: 1
+          default: 20
+          title: Limit
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PageResponse_BatchResponse_'
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+    post:
+      tags:
+      - batches
+      summary: Create Batch Route
+      description: Create a production batch under an owned product [I] (§3.7).
+      operationId: create_batch_route_api_v1_batches_post
+      security:
+      - HTTPBearer: []
+      parameters:
+      - name: Idempotency-Key
+        in: header
+        required: false
+        schema:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Idempotency-Key
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateBatchRequest'
+      responses:
+        '201':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BatchResponse'
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /api/v1/batches/{batch_id}:
+    get:
+      tags:
+      - batches
+      summary: Get Batch Route
+      description: Fetch one production batch owned by the active manufacturer (§3.8).
+      operationId: get_batch_route_api_v1_batches__batch_id__get
+      security:
+      - HTTPBearer: []
+      parameters:
+      - name: batch_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+          title: Batch Id
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BatchResponse'
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /api/v1/batches/{batch_id}/revoke:
+    post:
+      tags:
+      - batches
+      summary: Revoke Batch Route
+      description: Revoke entire batch on one row (`COMPANY_ADMIN` only, 0 unit event
+        rows) [I] (§3.9).
+      operationId: revoke_batch_route_api_v1_batches__batch_id__revoke_post
+      security:
+      - HTTPBearer: []
+      parameters:
+      - name: batch_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+          title: Batch Id
+      - name: Idempotency-Key
+        in: header
+        required: false
+        schema:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Idempotency-Key
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ReasonRequest'
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BatchResponse'
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /api/v1/batches/{batch_id}/qr-jobs:
+    get:
+      tags:
+      - qr-jobs
+      summary: List Batch Qr Jobs Route
+      description: List QR generation jobs for a manufacturer batch.
+      operationId: list_batch_qr_jobs_route_api_v1_batches__batch_id__qr_jobs_get
+      security:
+      - HTTPBearer: []
+      parameters:
+      - name: batch_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+          title: Batch Id
+      - name: cursor
+        in: query
+        required: false
+        schema:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Cursor
+      - name: limit
+        in: query
+        required: false
+        schema:
+          type: integer
+          maximum: 100
+          minimum: 1
+          default: 20
+          title: Limit
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PageResponse_QrJobResponse_'
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+    post:
+      tags:
+      - qr-jobs
+      summary: Create Qr Job Route
+      description: Reserve batch QR units atomically and schedule async PDF generation
+        [I] (§5.1).
+      operationId: create_qr_job_route_api_v1_batches__batch_id__qr_jobs_post
+      security:
+      - HTTPBearer: []
+      parameters:
+      - name: batch_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+          title: Batch Id
+      - name: Idempotency-Key
+        in: header
+        required: false
+        schema:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Idempotency-Key
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateQrJobRequest'
+      responses:
+        '202':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CreateQrJobResponse'
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /api/v1/qr-jobs/{job_id}:
+    get:
+      tags:
+      - qr-jobs
+      summary: Get Qr Job Route
+      description: Fetch progress and PDF retention status for one QR generation job
+        (§5.2).
+      operationId: get_qr_job_route_api_v1_qr_jobs__job_id__get
+      security:
+      - HTTPBearer: []
+      parameters:
+      - name: job_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+          title: Job Id
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/QrJobResponse'
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /api/v1/qr-jobs/{job_id}/pdf:
+    get:
+      tags:
+      - qr-jobs
+      summary: Download Qr Job Pdf Route
+      description: Audit PDF download and redirect 302 to short-lived signed storage
+        URL (§5.3).
+      operationId: download_qr_job_pdf_route_api_v1_qr_jobs__job_id__pdf_get
+      security:
+      - HTTPBearer: []
+      parameters:
+      - name: job_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+          title: Job Id
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema: {}
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /api/v1/qr-jobs/{job_id}/confirm-printed:
+    post:
+      tags:
+      - qr-jobs
+      summary: Confirm Printed Route
+      description: Delete generated PDF immediately after printing confirmation [I]
+        (§5.4).
+      operationId: confirm_printed_route_api_v1_qr_jobs__job_id__confirm_printed_post
+      security:
+      - HTTPBearer: []
+      parameters:
+      - name: job_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+          title: Job Id
+      - name: Idempotency-Key
+        in: header
+        required: false
+        schema:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Idempotency-Key
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ConfirmPrintedResponse'
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /api/v1/stock-360:
+    get:
+      tags:
+      - stock-360
+      summary: Get Stock 360 Route
+      description: Return live 5-tier brand custody distribution optionally filtered
+        by product or batch.
+      operationId: get_stock_360_route_api_v1_stock_360_get
+      security:
+      - HTTPBearer: []
+      parameters:
+      - name: product_id
+        in: query
+        required: false
+        schema:
+          anyOf:
+          - type: string
+            format: uuid
+          - type: 'null'
+          title: Product Id
+      - name: batch_id
+        in: query
+        required: false
+        schema:
+          anyOf:
+          - type: string
+            format: uuid
+          - type: 'null'
+          title: Batch Id
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Stock360Response'
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /api/v1/units:
+    get:
+      tags:
+      - units
+      summary: List Units Route
+      description: List paginated serialized units visible to active brand or holder
+        (§4.1).
+      operationId: list_units_route_api_v1_units_get
+      security:
+      - HTTPBearer: []
+      parameters:
+      - name: batch_id
+        in: query
+        required: false
+        schema:
+          anyOf:
+          - type: string
+            format: uuid
+          - type: 'null'
+          title: Batch Id
+      - name: status
+        in: query
+        required: false
+        schema:
+          anyOf:
+          - $ref: '#/components/schemas/UnitStatus'
+          - type: 'null'
+          title: Status
+      - name: cursor
+        in: query
+        required: false
+        schema:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Cursor
+      - name: limit
+        in: query
+        required: false
+        schema:
+          type: integer
+          maximum: 100
+          minimum: 1
+          default: 20
+          title: Limit
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PageResponse_UnitResponse_'
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /api/v1/units/lookup:
+    post:
+      tags:
+      - units
+      summary: Lookup Unit Route
+      description: Validate scanned QR payload and return visible unit (422 invalid,
+        404 invisible, §4.3).
+      operationId: lookup_unit_route_api_v1_units_lookup_post
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UnitLookupRequest'
+        required: true
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UnitResponse'
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+      security:
+      - HTTPBearer: []
+  /api/v1/units/{unit_id}:
+    get:
+      tags:
+      - units
+      summary: Get Unit Route
+      description: Fetch visible unit summary + chronological tenant-filtered lifecycle
+        history (§4.2).
+      operationId: get_unit_route_api_v1_units__unit_id__get
+      security:
+      - HTTPBearer: []
+      parameters:
+      - name: unit_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+          title: Unit Id
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UnitDetailResponse'
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /api/v1/units/{unit_id}/revoke:
+    post:
+      tags:
+      - units
+      summary: Revoke Unit Route
+      description: Revoke an individual serialized unit owned by the active manufacturer
+        [I] (§4.4).
+      operationId: revoke_unit_route_api_v1_units__unit_id__revoke_post
+      security:
+      - HTTPBearer: []
+      parameters:
+      - name: unit_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+          title: Unit Id
+      - name: Idempotency-Key
+        in: header
+        required: false
+        schema:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Idempotency-Key
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ReasonRequest'
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UnitResponse'
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /api/v1/shipments:
+    get:
+      tags:
+      - shipments
+      summary: List Shipments Route
+      description: List tenant-scoped shipments (§6.1).
+      operationId: list_shipments_route_api_v1_shipments_get
+      security:
+      - HTTPBearer: []
+      parameters:
+      - name: status
+        in: query
+        required: false
+        schema:
+          anyOf:
+          - $ref: '#/components/schemas/ShipmentStatus'
+          - type: 'null'
+          title: Status
+      - name: direction
+        in: query
+        required: false
+        schema:
+          anyOf:
+          - enum:
+            - incoming
+            - outgoing
+            type: string
+          - type: 'null'
+          title: Direction
+      - name: brand_id
+        in: query
+        required: false
+        schema:
+          anyOf:
+          - type: string
+            format: uuid
+          - type: 'null'
+          title: Brand Id
+      - name: cursor
+        in: query
+        required: false
+        schema:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Cursor
+      - name: limit
+        in: query
+        required: false
+        schema:
+          type: integer
+          maximum: 100
+          minimum: 1
+          default: 20
+          title: Limit
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PageResponse_ShipmentResponse_'
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+    post:
+      tags:
+      - shipments
+      summary: Create Shipment Route
+      description: Dispatch held or manufactured units strictly downstream [I] (§6.2).
+      operationId: create_shipment_route_api_v1_shipments_post
+      security:
+      - HTTPBearer: []
+      parameters:
+      - name: Idempotency-Key
+        in: header
+        required: false
+        schema:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Idempotency-Key
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateShipmentRequest'
+      responses:
+        '201':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ShipmentDetailResponse'
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /api/v1/shipments/{shipment_id}:
+    get:
+      tags:
+      - shipments
+      summary: Get Shipment Route
+      description: Fetch shipment summary & `qr_unit_id`-ordered items visible to
+        party (§6.3).
+      operationId: get_shipment_route_api_v1_shipments__shipment_id__get
+      security:
+      - HTTPBearer: []
+      parameters:
+      - name: shipment_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+          title: Shipment Id
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ShipmentDetailResponse'
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /api/v1/shipments/{shipment_id}/cancel:
+    post:
+      tags:
+      - shipments
+      summary: Cancel Shipment Route
+      description: Cancel a `DISPATCHED` shipment by its sender and restore custody
+        [I] (§6.4).
+      operationId: cancel_shipment_route_api_v1_shipments__shipment_id__cancel_post
+      security:
+      - HTTPBearer: []
+      parameters:
+      - name: shipment_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+          title: Shipment Id
+      - name: Idempotency-Key
+        in: header
+        required: false
+        schema:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Idempotency-Key
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ShipmentResponse'
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /api/v1/shipments/{shipment_id}/accept:
+    post:
+      tags:
+      - shipments
+      summary: Accept Shipment Route
+      description: Atomically accept scanned delivery units and log missing/rejections
+        [I] (§6.5).
+      operationId: accept_shipment_route_api_v1_shipments__shipment_id__accept_post
+      security:
+      - HTTPBearer: []
+      parameters:
+      - name: shipment_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+          title: Shipment Id
+      - name: Idempotency-Key
+        in: header
+        required: false
+        schema:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Idempotency-Key
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AcceptShipmentRequest'
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AcceptShipmentResponse'
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /api/v1/shipments/{shipment_id}/items/{qr_unit_id}/resolve-lost:
+    post:
+      tags:
+      - shipments
+      summary: Resolve Missing Lost Route
+      description: Resolve a `MISSING` shipment unit as lost and revoke it (`Mfr`
+        CA/MG) [I] (§6.6).
+      operationId: resolve_missing_lost_route_api_v1_shipments__shipment_id__items__qr_unit_id__resolve_lost_post
+      security:
+      - HTTPBearer: []
+      parameters:
+      - name: shipment_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+          title: Shipment Id
+      - name: qr_unit_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+          title: Qr Unit Id
+      - name: Idempotency-Key
+        in: header
+        required: false
+        schema:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Idempotency-Key
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ReasonRequest'
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ResolveMissingResponse'
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /api/v1/shipments/{shipment_id}/rejections:
+    get:
+      tags:
+      - shipments
+      summary: List Shipment Rejections Route
+      description: List delivery scan rejections; exposes `qr_unit_id` only to owning
+        brand (§6.7).
+      operationId: list_shipment_rejections_route_api_v1_shipments__shipment_id__rejections_get
+      security:
+      - HTTPBearer: []
+      parameters:
+      - name: shipment_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+          title: Shipment Id
+      - name: cursor
+        in: query
+        required: false
+        schema:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Cursor
+      - name: limit
+        in: query
+        required: false
+        schema:
+          type: integer
+          maximum: 100
+          minimum: 1
+          default: 20
+          title: Limit
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PageResponse_ShipmentRejectionResponse_'
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /api/v1/inventory:
+    get:
+      tags:
+      - inventory
+      summary: List Inventory Route
+      description: List serialized inventory units held by active downstream partner
+        or retailer (§7.1).
+      operationId: list_inventory_route_api_v1_inventory_get
+      security:
+      - HTTPBearer: []
+      parameters:
+      - name: status
+        in: query
+        required: false
+        schema:
+          anyOf:
+          - $ref: '#/components/schemas/InventoryStatus'
+          - type: 'null'
+          title: Status
+      - name: brand_id
+        in: query
+        required: false
+        schema:
+          anyOf:
+          - type: string
+            format: uuid
+          - type: 'null'
+          title: Brand Id
+      - name: batch_id
+        in: query
+        required: false
+        schema:
+          anyOf:
+          - type: string
+            format: uuid
+          - type: 'null'
+          title: Batch Id
+      - name: cursor
+        in: query
+        required: false
+        schema:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Cursor
+      - name: limit
+        in: query
+        required: false
+        schema:
+          type: integer
+          maximum: 100
+          minimum: 1
+          default: 20
+          title: Limit
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PageResponse_InventoryItemResponse_'
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /api/v1/inventory/summary:
+    get:
+      tags:
+      - inventory
+      summary: List Inventory Summary Route
+      description: List FEFO batch inventory summary ordered by `exp_date ASC, batch_id
+        ASC` (§7.2).
+      operationId: list_inventory_summary_route_api_v1_inventory_summary_get
+      security:
+      - HTTPBearer: []
+      parameters:
+      - name: brand_id
+        in: query
+        required: false
+        schema:
+          anyOf:
+          - type: string
+            format: uuid
+          - type: 'null'
+          title: Brand Id
+      - name: cursor
+        in: query
+        required: false
+        schema:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Cursor
+      - name: limit
+        in: query
+        required: false
+        schema:
+          type: integer
+          maximum: 100
+          minimum: 1
+          default: 20
+          title: Limit
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PageResponse_InventorySummaryResponse_'
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /api/v1/sales:
+    get:
+      tags:
+      - sales
+      summary: List Sales Route
+      description: List POS sales recorded by the active retailer ordered `sold_at
+        DESC, id DESC` (§7.4).
+      operationId: list_sales_route_api_v1_sales_get
+      security:
+      - HTTPBearer: []
+      parameters:
+      - name: from
+        in: query
+        required: false
+        schema:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: From
+      - name: to
+        in: query
+        required: false
+        schema:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: To
+      - name: cursor
+        in: query
+        required: false
+        schema:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Cursor
+      - name: limit
+        in: query
+        required: false
+        schema:
+          type: integer
+          maximum: 100
+          minimum: 1
+          default: 20
+          title: Limit
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PageResponse_SaleResponse_'
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+    post:
+      tags:
+      - sales
+      summary: Create Sale Route
+      description: Atomically verify and lock an `AT_RETAILER` unit as `SOLD` [I]
+        (§7.3).
+      operationId: create_sale_route_api_v1_sales_post
+      security:
+      - HTTPBearer: []
+      parameters:
+      - name: Idempotency-Key
+        in: header
+        required: false
+        schema:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Idempotency-Key
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateSaleRequest'
+      responses:
+        '201':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SaleResponse'
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /api/v1/alerts:
+    get:
+      tags:
+      - manufacturer-fraud-views
+      summary: List Brand Alerts Route
+      description: List redacted fraud alerts for the active brand manufacturer (§8.1).
+      operationId: list_brand_alerts_route_api_v1_alerts_get
+      security:
+      - HTTPBearer: []
+      parameters:
+      - name: status
+        in: query
+        required: false
+        schema:
+          anyOf:
+          - $ref: '#/components/schemas/AlertStatus'
+          - type: 'null'
+          title: Status
+      - name: alert_type
+        in: query
+        required: false
+        schema:
+          anyOf:
+          - $ref: '#/components/schemas/AlertType'
+          - type: 'null'
+          title: Alert Type
+      - name: cursor
+        in: query
+        required: false
+        schema:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Cursor
+      - name: limit
+        in: query
+        required: false
+        schema:
+          type: integer
+          maximum: 100
+          minimum: 1
+          default: 20
+          title: Limit
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PageResponse_BrandAlertResponse_'
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /api/v1/alerts/{alert_id}:
+    get:
+      tags:
+      - manufacturer-fraud-views
+      summary: Get Brand Alert Route
+      description: Inspect a single redacted brand fraud alert (§8.2).
+      operationId: get_brand_alert_route_api_v1_alerts__alert_id__get
+      security:
+      - HTTPBearer: []
+      parameters:
+      - name: alert_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+          title: Alert Id
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BrandAlertResponse'
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /api/v1/scan-events:
+    get:
+      tags:
+      - manufacturer-fraud-views
+      summary: List Brand Scan Events Route
+      description: List sanitized brand scan events without device/IP hashes or exclusions
+        (§8.3).
+      operationId: list_brand_scan_events_route_api_v1_scan_events_get
+      security:
+      - HTTPBearer: []
+      parameters:
+      - name: qr_unit_id
+        in: query
+        required: false
+        schema:
+          anyOf:
+          - type: string
+            format: uuid
+          - type: 'null'
+          title: Qr Unit Id
+      - name: from
+        in: query
+        required: false
+        schema:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: From
+      - name: to
+        in: query
+        required: false
+        schema:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: To
+      - name: cursor
+        in: query
+        required: false
+        schema:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Cursor
+      - name: limit
+        in: query
+        required: false
+        schema:
+          type: integer
+          maximum: 100
+          minimum: 1
+          default: 20
+          title: Limit
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PageResponse_BrandScanEventResponse_'
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+    post:
+      tags:
+      - public-verify
+      summary: Scan Events Beacon Route
+      description: Ingest visibility-gated scan beacon returning 204 for valid nonces
+        (§10.3).
+      operationId: scan_events_beacon_route_api_v1_scan_events_post
+      parameters:
+      - name: pe_device
+        in: cookie
+        required: false
+        schema:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Pe Device
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ScanEventBeaconRequest'
+      responses:
+        '204':
+          description: Successful Response
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /api/v1/verify:
+    post:
+      tags:
+      - public-verify
+      summary: Verify In App Route
+      description: Verify QR code for the customer PWA scanner without leaking count/party
+        internals (§10.4).
+      operationId: verify_in_app_route_api_v1_verify_post
+      parameters:
+      - name: pe_device
+        in: cookie
+        required: false
+        schema:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Pe Device
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PublicVerifyRequest'
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PublicVerifyResponse'
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /api/v1/fraud-reports/otp:
+    post:
+      tags:
+      - public-verify
+      summary: Fraud Report Otp Route
+      description: Dispatch mobile OTP for submitting a public fraud report (§10.5).
+      operationId: fraud_report_otp_route_api_v1_fraud_reports_otp_post
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/FraudReportOtpRequest'
+        required: true
+      responses:
+        '202':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/FraudReportOtpResponse'
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /api/v1/fraud-reports:
+    post:
+      tags:
+      - public-verify
+      summary: Fraud Report Create Route
+      description: Submit an OTP-verified customer fraud report with idempotent retry
+        support (§10.6).
+      operationId: fraud_report_create_route_api_v1_fraud_reports_post
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateFraudReportRequest'
+        required: true
+      responses:
+        '201':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/FraudReportCreatedResponse'
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /api/v1/admin/companies:
+    get:
+      tags:
+      - admin
+      summary: Admin List Companies
+      description: List platform companies (§9.1).
+      operationId: admin_list_companies_api_v1_admin_companies_get
+      security:
+      - HTTPBearer: []
+      parameters:
+      - name: type
+        in: query
+        required: false
+        schema:
+          anyOf:
+          - $ref: '#/components/schemas/CompanyType'
+          - type: 'null'
+          title: Type
+      - name: status
+        in: query
+        required: false
+        schema:
+          anyOf:
+          - $ref: '#/components/schemas/CompanyStatus'
+          - type: 'null'
+          title: Status
+      - name: q
+        in: query
+        required: false
+        schema:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Q
+      - name: cursor
+        in: query
+        required: false
+        schema:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Cursor
+      - name: limit
+        in: query
+        required: false
+        schema:
+          type: integer
+          maximum: 100
+          minimum: 1
+          default: 20
+          title: Limit
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PageResponse_AdminCompanyItem_'
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+    post:
+      tags:
+      - admin
+      summary: Admin Create Company
+      description: Create ACTIVE company and invite first COMPANY_ADMIN [I] (§9.2).
+      operationId: admin_create_company_api_v1_admin_companies_post
+      security:
+      - HTTPBearer: []
+      parameters:
+      - name: Idempotency-Key
+        in: header
+        required: false
+        schema:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Idempotency-Key
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateCompanyAdminRequest'
+      responses:
+        '201':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AdminCompanyItem'
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /api/v1/admin/companies/{company_id}:
+    get:
+      tags:
+      - admin
+      summary: Admin Get Company
+      description: Get company detail with member & brand link summary (§9.3).
+      operationId: admin_get_company_api_v1_admin_companies__company_id__get
+      security:
+      - HTTPBearer: []
+      parameters:
+      - name: company_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+          title: Company Id
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AdminCompanyDetail'
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /api/v1/admin/companies/{company_id}/suspend:
+    post:
+      tags:
+      - admin
+      summary: Admin Suspend Company
+      description: Global platform kill-switch suspending a company across all workspaces
+        [I] (§9.4).
+      operationId: admin_suspend_company_api_v1_admin_companies__company_id__suspend_post
+      security:
+      - HTTPBearer: []
+      parameters:
+      - name: company_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+          title: Company Id
+      - name: Idempotency-Key
+        in: header
+        required: false
+        schema:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Idempotency-Key
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AdminReasonRequest'
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AdminCompanyItem'
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /api/v1/admin/companies/{company_id}/reactivate:
+    post:
+      tags:
+      - admin
+      summary: Admin Reactivate Company
+      description: Reactivate globally suspended company [I] (§9.5).
+      operationId: admin_reactivate_company_api_v1_admin_companies__company_id__reactivate_post
+      security:
+      - HTTPBearer: []
+      parameters:
+      - name: company_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+          title: Company Id
+      - name: Idempotency-Key
+        in: header
+        required: false
+        schema:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Idempotency-Key
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AdminReasonRequest'
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AdminCompanyItem'
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /api/v1/admin/companies/{company_id}/members:
+    post:
+      tags:
+      - admin
+      summary: Admin Invite Company Member
+      description: Admin invites/adds a member to a specific company [I] (§9.6).
+      operationId: admin_invite_company_member_api_v1_admin_companies__company_id__members_post
+      security:
+      - HTTPBearer: []
+      parameters:
+      - name: company_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+          title: Company Id
+      - name: Idempotency-Key
+        in: header
+        required: false
+        schema:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Idempotency-Key
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AdminInviteMemberRequest'
+      responses:
+        '202':
+          description: Successful Response
+          content:
+            application/json:
+              schema: {}
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /api/v1/admin/companies/{company_id}/partners/{partner_company_id}/clear-rejected:
+    post:
+      tags:
+      - admin
+      summary: Admin Clear Rejected Partner Link
+      description: Clear a terminally REJECTED brand link so the partner can be re-invited
+        [I] (§9.25).
+      operationId: admin_clear_rejected_partner_link_api_v1_admin_companies__company_id__partners__partner_company_id__clear_rejected_post
+      security:
+      - HTTPBearer: []
+      parameters:
+      - name: company_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+          title: Company Id
+      - name: partner_company_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+          title: Partner Company Id
+      - name: Idempotency-Key
+        in: header
+        required: false
+        schema:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Idempotency-Key
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AdminReasonRequest'
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema: {}
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /api/v1/admin/staff:
+    get:
+      tags:
+      - admin
+      summary: Admin List Staff
+      description: List internal platform staff (SUPER_ADMIN only, §9.22).
+      operationId: admin_list_staff_api_v1_admin_staff_get
+      security:
+      - HTTPBearer: []
+      parameters:
+      - name: cursor
+        in: query
+        required: false
+        schema:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Cursor
+      - name: limit
+        in: query
+        required: false
+        schema:
+          type: integer
+          maximum: 100
+          minimum: 1
+          default: 20
+          title: Limit
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PageResponse_AdminStaffItem_'
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+    post:
+      tags:
+      - admin
+      summary: Admin Create Staff
+      description: Invite or promote internal platform staff (SUPER_ADMIN only) [I]
+        (§9.23).
+      operationId: admin_create_staff_api_v1_admin_staff_post
+      security:
+      - HTTPBearer: []
+      parameters:
+      - name: Idempotency-Key
+        in: header
+        required: false
+        schema:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Idempotency-Key
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateStaffRequest'
+      responses:
+        '202':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AdminStaffItem'
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /api/v1/admin/staff/{user_id}:
+    patch:
+      tags:
+      - admin
+      summary: Admin Update Staff
+      description: Update platform staff role or status (SUPER_ADMIN only, §9.24).
+      operationId: admin_update_staff_api_v1_admin_staff__user_id__patch
+      security:
+      - HTTPBearer: []
+      parameters:
+      - name: user_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+          title: User Id
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateStaffRequest'
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AdminStaffItem'
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /api/v1/admin/audit-logs:
+    get:
+      tags:
+      - admin
+      summary: Admin List Audit Logs
+      description: List immutable audit logs (§9.18).
+      operationId: admin_list_audit_logs_api_v1_admin_audit_logs_get
+      security:
+      - HTTPBearer: []
+      parameters:
+      - name: company_id
+        in: query
+        required: false
+        schema:
+          anyOf:
+          - type: string
+            format: uuid
+          - type: 'null'
+          title: Company Id
+      - name: actor_user_id
+        in: query
+        required: false
+        schema:
+          anyOf:
+          - type: string
+            format: uuid
+          - type: 'null'
+          title: Actor User Id
+      - name: entity_type
+        in: query
+        required: false
+        schema:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Entity Type
+      - name: from
+        in: query
+        required: false
+        schema:
+          anyOf:
+          - type: string
+            format: date-time
+          - type: 'null'
+          title: From
+      - name: to
+        in: query
+        required: false
+        schema:
+          anyOf:
+          - type: string
+            format: date-time
+          - type: 'null'
+          title: To
+      - name: cursor
+        in: query
+        required: false
+        schema:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Cursor
+      - name: limit
+        in: query
+        required: false
+        schema:
+          type: integer
+          maximum: 100
+          minimum: 1
+          default: 20
+          title: Limit
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PageResponse_AuditLogItem_'
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /api/v1/admin/categories:
+    get:
+      tags:
+      - admin
+      summary: Admin List Categories
+      description: List platform industry categories (including inactive) (§9.19).
+      operationId: admin_list_categories_api_v1_admin_categories_get
+      security:
+      - HTTPBearer: []
+      parameters:
+      - name: is_active
+        in: query
+        required: false
+        schema:
+          anyOf:
+          - type: boolean
+          - type: 'null'
+          title: Is Active
+      - name: q
+        in: query
+        required: false
+        schema:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Q
+      - name: cursor
+        in: query
+        required: false
+        schema:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Cursor
+      - name: limit
+        in: query
+        required: false
+        schema:
+          type: integer
+          maximum: 100
+          minimum: 1
+          default: 20
+          title: Limit
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PageResponse_CategoryResponse_'
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+    post:
+      tags:
+      - admin
+      summary: Admin Create Category
+      description: Create platform industry category (`Ops` only) [I] (§9.20).
+      operationId: admin_create_category_api_v1_admin_categories_post
+      security:
+      - HTTPBearer: []
+      parameters:
+      - name: Idempotency-Key
+        in: header
+        required: false
+        schema:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Idempotency-Key
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateCategoryAdminRequest'
+      responses:
+        '201':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CategoryResponse'
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /api/v1/admin/categories/{category_id}:
+    patch:
+      tags:
+      - admin
+      summary: Admin Update Category
+      description: Update category name, description, or active state (`Ops` only)
+        (§9.21).
+      operationId: admin_update_category_api_v1_admin_categories__category_id__patch
+      security:
+      - HTTPBearer: []
+      parameters:
+      - name: category_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+          title: Category Id
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateCategoryAdminRequest'
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CategoryResponse'
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /api/v1/admin/companies/{company_id}/units/{qr_unit_id}:
+    get:
+      tags:
+      - admin
+      summary: Admin Get Company Unit
+      description: Inspect a unit owned or held by `company_id` with full lifecycle
+        history (§9.7).
+      operationId: admin_get_company_unit_api_v1_admin_companies__company_id__units__qr_unit_id__get
+      security:
+      - HTTPBearer: []
+      parameters:
+      - name: company_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+          title: Company Id
+      - name: qr_unit_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+          title: Qr Unit Id
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UnitDetailResponse'
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /api/v1/admin/companies/{company_id}/units/{qr_unit_id}/revoke:
+    post:
+      tags:
+      - admin
+      summary: Admin Revoke Company Unit
+      description: Emergency unit revocation (`Ops` only) scoped cleanly to `company_id`
+        [I] (§9.8).
+      operationId: admin_revoke_company_unit_api_v1_admin_companies__company_id__units__qr_unit_id__revoke_post
+      security:
+      - HTTPBearer: []
+      parameters:
+      - name: company_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+          title: Company Id
+      - name: qr_unit_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+          title: Qr Unit Id
+      - name: Idempotency-Key
+        in: header
+        required: false
+        schema:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Idempotency-Key
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AdminReasonRequest'
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UnitResponse'
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /api/v1/admin/companies/{company_id}/shipments/{shipment_id}/items/{qr_unit_id}/resolve-found:
+    post:
+      tags:
+      - admin
+      summary: Admin Resolve Missing Found
+      description: Resolve a `MISSING` shipment unit as found at receiver (`Ops` only)
+        [I] (§9.9).
+      operationId: admin_resolve_missing_found_api_v1_admin_companies__company_id__shipments__shipment_id__items__qr_unit_id__resolve_found_post
+      security:
+      - HTTPBearer: []
+      parameters:
+      - name: company_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+          title: Company Id
+      - name: shipment_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+          title: Shipment Id
+      - name: qr_unit_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+          title: Qr Unit Id
+      - name: Idempotency-Key
+        in: header
+        required: false
+        schema:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Idempotency-Key
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AdminReasonRequest'
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ResolveMissingResponse'
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /api/v1/admin/alerts:
+    get:
+      tags:
+      - admin
+      summary: Admin List Alerts
+      description: List fraud investigation alerts across brands (`ReadAdmin`, §9.10).
+      operationId: admin_list_alerts_api_v1_admin_alerts_get
+      security:
+      - HTTPBearer: []
+      parameters:
+      - name: company_id
+        in: query
+        required: false
+        schema:
+          anyOf:
+          - type: string
+            format: uuid
+          - type: 'null'
+          title: Company Id
+      - name: status
+        in: query
+        required: false
+        schema:
+          anyOf:
+          - $ref: '#/components/schemas/AlertStatus'
+          - type: 'null'
+          title: Status
+      - name: alert_type
+        in: query
+        required: false
+        schema:
+          anyOf:
+          - $ref: '#/components/schemas/AlertType'
+          - type: 'null'
+          title: Alert Type
+      - name: severity
+        in: query
+        required: false
+        schema:
+          anyOf:
+          - $ref: '#/components/schemas/Severity'
+          - type: 'null'
+          title: Severity
+      - name: cursor
+        in: query
+        required: false
+        schema:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Cursor
+      - name: limit
+        in: query
+        required: false
+        schema:
+          type: integer
+          maximum: 100
+          minimum: 1
+          default: 20
+          title: Limit
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PageResponse_AdminAlertResponse_'
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /api/v1/admin/alerts/{alert_id}:
+    get:
+      tags:
+      - admin
+      summary: Admin Get Alert
+      description: Get a single fraud investigation alert (`ReadAdmin`, §9.11).
+      operationId: admin_get_alert_api_v1_admin_alerts__alert_id__get
+      security:
+      - HTTPBearer: []
+      parameters:
+      - name: alert_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+          title: Alert Id
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AdminAlertResponse'
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+    patch:
+      tags:
+      - admin
+      summary: Admin Update Alert
+      description: Investigate, assign, resolve, or block attack devices for an alert
+        (`FraudAdmin`, §9.13).
+      operationId: admin_update_alert_api_v1_admin_alerts__alert_id__patch
+      security:
+      - HTTPBearer: []
+      parameters:
+      - name: alert_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+          title: Alert Id
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateAdminAlertRequest'
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AdminAlertResponse'
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /api/v1/admin/alerts/{alert_id}/scans:
+    get:
+      tags:
+      - admin
+      summary: Admin List Alert Scans
+      description: Inspect scan events & hashed device/IP telemetry for an alert (`FraudAdmin`,
+        §9.12).
+      operationId: admin_list_alert_scans_api_v1_admin_alerts__alert_id__scans_get
+      security:
+      - HTTPBearer: []
+      parameters:
+      - name: alert_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+          title: Alert Id
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/AdminAlertScanResponse'
+                title: Response Admin List Alert Scans Api V1 Admin Alerts  Alert
+                  Id  Scans Get
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /api/v1/admin/device-blocklist:
+    get:
+      tags:
+      - admin
+      summary: Admin List Device Blocklist
+      description: List synthetic/attack device hashes on the fraud blocklist (`FraudAdmin`,
+        §9.14).
+      operationId: admin_list_device_blocklist_api_v1_admin_device_blocklist_get
+      security:
+      - HTTPBearer: []
+      parameters:
+      - name: cursor
+        in: query
+        required: false
+        schema:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Cursor
+      - name: limit
+        in: query
+        required: false
+        schema:
+          type: integer
+          maximum: 100
+          minimum: 1
+          default: 20
+          title: Limit
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PageResponse_DeviceBlocklistItemResponse_'
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /api/v1/admin/device-blocklist/{device_id_hash}/unblock:
+    post:
+      tags:
+      - admin
+      summary: Admin Unblock Device
+      description: Remove a blocked device hash from `device_blocklist` (`FraudAdmin`)
+        [I] (§9.15).
+      operationId: admin_unblock_device_api_v1_admin_device_blocklist__device_id_hash__unblock_post
+      security:
+      - HTTPBearer: []
+      parameters:
+      - name: device_id_hash
+        in: path
+        required: true
+        schema:
+          type: string
+          title: Device Id Hash
+      - name: Idempotency-Key
+        in: header
+        required: false
+        schema:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Idempotency-Key
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AdminReasonRequest'
+      responses:
+        '204':
+          description: Successful Response
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /api/v1/admin/fraud-reports:
+    get:
+      tags:
+      - admin
+      summary: Admin List Fraud Reports
+      description: List public consumer OTP fraud reports without secret/phone hashes
+        (`ReadAdmin`, §9.16).
+      operationId: admin_list_fraud_reports_api_v1_admin_fraud_reports_get
+      security:
+      - HTTPBearer: []
+      parameters:
+      - name: status
+        in: query
+        required: false
+        schema:
+          anyOf:
+          - $ref: '#/components/schemas/ReportStatus'
+          - type: 'null'
+          title: Status
+      - name: cursor
+        in: query
+        required: false
+        schema:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Cursor
+      - name: limit
+        in: query
+        required: false
+        schema:
+          type: integer
+          maximum: 100
+          minimum: 1
+          default: 20
+          title: Limit
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PageResponse_AdminFraudReportItemResponse_'
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /api/v1/admin/fraud-reports/{report_id}:
+    patch:
+      tags:
+      - admin
+      summary: Admin Resolve Fraud Report
+      description: Mark an `OPEN` public fraud report as `RESOLVED` (`FraudAdmin`,
+        §9.17).
+      operationId: admin_resolve_fraud_report_api_v1_admin_fraud_reports__report_id__patch
+      security:
+      - HTTPBearer: []
+      parameters:
+      - name: report_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+          title: Report Id
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateAdminFraudReportRequest'
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AdminFraudReportItemResponse'
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+components:
+  schemas:
+    AcceptShipmentItemResult:
+      properties:
+        qr_unit_id:
+          type: string
+          format: uuid
+          title: Qr Unit Id
+        status:
+          $ref: '#/components/schemas/ShipmentItemStatus'
+      type: object
+      required:
+      - qr_unit_id
+      - status
+      title: AcceptShipmentItemResult
+    AcceptShipmentRequest:
+      properties:
+        qr_codes:
+          items:
+            type: string
+          type: array
+          title: Qr Codes
+        confirm_missing:
+          type: boolean
+          title: Confirm Missing
+          default: false
+      type: object
+      title: AcceptShipmentRequest
+      description: Shipment receipt confirmation payload (`api-spec §6.5`).
+    AcceptShipmentResponse:
+      properties:
+        shipment:
+          $ref: '#/components/schemas/ShipmentResponse'
+        summary:
+          $ref: '#/components/schemas/AcceptSummaryResponse'
+        items:
+          items:
+            $ref: '#/components/schemas/AcceptShipmentItemResult'
+          type: array
+          title: Items
+        rejected:
+          items:
+            $ref: '#/components/schemas/RejectedScanResponse'
+          type: array
+          title: Rejected
+      type: object
+      required:
+      - shipment
+      - summary
+      - items
+      - rejected
+      title: AcceptShipmentResponse
+      description: Atomic acceptance reconciliation response (`api-spec §6.5`).
+    AcceptSummaryResponse:
+      properties:
+        accepted:
+          type: integer
+          title: Accepted
+        missing:
+          type: integer
+          title: Missing
+        rejected:
+          type: integer
+          title: Rejected
+      type: object
+      required:
+      - accepted
+      - missing
+      - rejected
+      title: AcceptSummaryResponse
+    AccessTokenResponse:
+      properties:
+        access_token:
+          type: string
+          title: Access Token
+        expires_in:
+          type: integer
+          title: Expires In
+      type: object
+      required:
+      - access_token
+      - expires_in
+      title: AccessTokenResponse
+    ActiveCompanySummary:
+      properties:
+        id:
+          type: string
+          format: uuid
+          title: Id
+        name:
+          type: string
+          title: Name
+        type:
+          $ref: '#/components/schemas/CompanyType'
+        status:
+          $ref: '#/components/schemas/CompanyStatus'
+        role:
+          $ref: '#/components/schemas/CompanyRole'
+      type: object
+      required:
+      - id
+      - name
+      - type
+      - status
+      - role
+      title: ActiveCompanySummary
+    ActorType:
+      type: string
+      enum:
+      - USER
+      - ADMIN
+      - SYSTEM
+      title: ActorType
+    AddPartnerRequest:
+      properties:
+        brand_company_id:
+          anyOf:
+          - type: string
+            format: uuid
+          - type: 'null'
+          title: Brand Company Id
+        type:
+          $ref: '#/components/schemas/CompanyType'
+        name:
+          type: string
+          maxLength: 200
+          minLength: 2
+          title: Name
+        gstin:
+          anyOf:
+          - type: string
+            maxLength: 20
+          - type: 'null'
+          title: Gstin
+        city:
+          anyOf:
+          - type: string
+            maxLength: 120
+          - type: 'null'
+          title: City
+        state:
+          anyOf:
+          - type: string
+            maxLength: 120
+          - type: 'null'
+          title: State
+        contact_email:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Contact Email
+        contact_phone:
+          anyOf:
+          - type: string
+            maxLength: 20
+          - type: 'null'
+          title: Contact Phone
+      type: object
+      required:
+      - type
+      - name
+      title: AddPartnerRequest
+    AdminAlertResponse:
+      properties:
+        id:
+          type: string
+          format: uuid
+          title: Id
+        company_id:
+          type: string
+          format: uuid
+          title: Company Id
+        company_name:
+          type: string
+          title: Company Name
+        qr_unit_id:
+          anyOf:
+          - type: string
+            format: uuid
+          - type: 'null'
+          title: Qr Unit Id
+        shipment_id:
+          anyOf:
+          - type: string
+            format: uuid
+          - type: 'null'
+          title: Shipment Id
+        alert_type:
+          $ref: '#/components/schemas/AlertType'
+        severity:
+          $ref: '#/components/schemas/Severity'
+        confidence:
+          $ref: '#/components/schemas/Confidence'
+        reason:
+          type: string
+          title: Reason
+        status:
+          $ref: '#/components/schemas/AlertStatus'
+        disposition:
+          anyOf:
+          - $ref: '#/components/schemas/AlertDisposition'
+          - type: 'null'
+        assigned_to:
+          anyOf:
+          - type: string
+            format: uuid
+          - type: 'null'
+          title: Assigned To
+        resolution_reason:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Resolution Reason
+        detected_at:
+          type: string
+          format: date-time
+          title: Detected At
+        resolved_at:
+          anyOf:
+          - type: string
+            format: date-time
+          - type: 'null'
+          title: Resolved At
+        updated_at:
+          type: string
+          format: date-time
+          title: Updated At
+      type: object
+      required:
+      - id
+      - company_id
+      - company_name
+      - qr_unit_id
+      - shipment_id
+      - alert_type
+      - severity
+      - confidence
+      - reason
+      - status
+      - disposition
+      - assigned_to
+      - resolution_reason
+      - detected_at
+      - resolved_at
+      - updated_at
+      title: AdminAlertResponse
+      description: Full platform investigation view of a `FraudAlert` (§9.10–9.11).
+    AdminAlertScanResponse:
+      properties:
+        id:
+          type: string
+          format: uuid
+          title: Id
+        qr_unit_id:
+          anyOf:
+          - type: string
+            format: uuid
+          - type: 'null'
+          title: Qr Unit Id
+        source:
+          $ref: '#/components/schemas/ScanSource'
+        scan_result:
+          $ref: '#/components/schemas/ScanResult'
+        device_id_hash:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Device Id Hash
+        ip_prefix_hash:
+          type: string
+          title: Ip Prefix Hash
+        region_code:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Region Code
+        location_source:
+          anyOf:
+          - $ref: '#/components/schemas/LocationSource'
+          - type: 'null'
+        counted:
+          type: boolean
+          title: Counted
+        exclusion_reason:
+          anyOf:
+          - $ref: '#/components/schemas/ExclusionReason'
+          - type: 'null'
+        is_blocked:
+          type: boolean
+          title: Is Blocked
+        created_at:
+          type: string
+          format: date-time
+          title: Created At
+      type: object
+      required:
+      - id
+      - qr_unit_id
+      - source
+      - scan_result
+      - device_id_hash
+      - ip_prefix_hash
+      - region_code
+      - location_source
+      - counted
+      - exclusion_reason
+      - is_blocked
+      - created_at
+      title: AdminAlertScanResponse
+      description: Scan event within an alert window containing hashed device/IP for
+        Fraud Analysts (§9.12).
+    AdminCompanyDetail:
+      properties:
+        id:
+          type: string
+          format: uuid
+          title: Id
+        name:
+          type: string
+          title: Name
+        type:
+          $ref: '#/components/schemas/CompanyType'
+        gstin:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Gstin
+        primary_category_id:
+          anyOf:
+          - type: string
+            format: uuid
+          - type: 'null'
+          title: Primary Category Id
+        city:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: City
+        state:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: State
+        status:
+          $ref: '#/components/schemas/CompanyStatus'
+        created_at:
+          type: string
+          format: date-time
+          title: Created At
+        updated_at:
+          type: string
+          format: date-time
+          title: Updated At
+        dev_invite_url:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Dev Invite Url
+        member_count:
+          type: integer
+          title: Member Count
+        partner_link_count:
+          type: integer
+          title: Partner Link Count
+      type: object
+      required:
+      - id
+      - name
+      - type
+      - gstin
+      - primary_category_id
+      - city
+      - state
+      - status
+      - created_at
+      - updated_at
+      - member_count
+      - partner_link_count
+      title: AdminCompanyDetail
+    AdminCompanyItem:
+      properties:
+        id:
+          type: string
+          format: uuid
+          title: Id
+        name:
+          type: string
+          title: Name
+        type:
+          $ref: '#/components/schemas/CompanyType'
+        gstin:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Gstin
+        primary_category_id:
+          anyOf:
+          - type: string
+            format: uuid
+          - type: 'null'
+          title: Primary Category Id
+        city:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: City
+        state:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: State
+        status:
+          $ref: '#/components/schemas/CompanyStatus'
+        created_at:
+          type: string
+          format: date-time
+          title: Created At
+        updated_at:
+          type: string
+          format: date-time
+          title: Updated At
+        dev_invite_url:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Dev Invite Url
+      type: object
+      required:
+      - id
+      - name
+      - type
+      - gstin
+      - primary_category_id
+      - city
+      - state
+      - status
+      - created_at
+      - updated_at
+      title: AdminCompanyItem
+    AdminFraudReportItemResponse:
+      properties:
+        id:
+          type: string
+          format: uuid
+          title: Id
+        qr_unit_id:
+          anyOf:
+          - type: string
+            format: uuid
+          - type: 'null'
+          title: Qr Unit Id
+        reported_code_present:
+          type: boolean
+          title: Reported Code Present
+        description:
+          type: string
+          title: Description
+        status:
+          $ref: '#/components/schemas/ReportStatus'
+        created_at:
+          type: string
+          format: date-time
+          title: Created At
+        updated_at:
+          type: string
+          format: date-time
+          title: Updated At
+      type: object
+      required:
+      - id
+      - qr_unit_id
+      - reported_code_present
+      - description
+      - status
+      - created_at
+      - updated_at
+      title: AdminFraudReportItemResponse
+      description: Redacted customer OTP fraud report row (never returns code or phone
+        hash, §9.16).
+    AdminInviteMemberRequest:
+      properties:
+        email:
+          type: string
+          title: Email
+        role:
+          $ref: '#/components/schemas/CompanyRole'
+        reason:
+          type: string
+          maxLength: 1000
+          minLength: 1
+          title: Reason
+      type: object
+      required:
+      - email
+      - role
+      - reason
+      title: AdminInviteMemberRequest
+    AdminReasonRequest:
+      properties:
+        reason:
+          type: string
+          maxLength: 1000
+          minLength: 1
+          title: Reason
+      type: object
+      required:
+      - reason
+      title: AdminReasonRequest
+    AdminStaffItem:
+      properties:
+        id:
+          type: string
+          format: uuid
+          title: Id
+        email:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Email
+        phone:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Phone
+        platform_role:
+          $ref: '#/components/schemas/PlatformRole'
+        status:
+          $ref: '#/components/schemas/UserStatus'
+        created_at:
+          type: string
+          format: date-time
+          title: Created At
+        dev_invite_url:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Dev Invite Url
+      type: object
+      required:
+      - id
+      - email
+      - phone
+      - platform_role
+      - status
+      - created_at
+      title: AdminStaffItem
+    AlertDisposition:
+      type: string
+      enum:
+      - GENUINE_ISSUE
+      - FALSE_POSITIVE
+      - ATTACK_MANUFACTURED
+      title: AlertDisposition
+    AlertStatus:
+      type: string
+      enum:
+      - DETECTED
+      - INVESTIGATING
+      - RESOLVED
+      title: AlertStatus
+    AlertType:
+      type: string
+      enum:
+      - MULTI_DEVICE
+      - IMPOSSIBLE_TRAVEL
+      - SCANNED_MISSING_UNIT
+      - SCANNED_PRE_RETAIL_UNIT
+      - UNEXPECTED_UNIT_IN_DELIVERY
+      title: AlertType
+    AuditLogItem:
+      properties:
+        id:
+          type: string
+          format: uuid
+          title: Id
+        actor_user_id:
+          anyOf:
+          - type: string
+            format: uuid
+          - type: 'null'
+          title: Actor User Id
+        actor_type:
+          $ref: '#/components/schemas/ActorType'
+        company_id:
+          anyOf:
+          - type: string
+            format: uuid
+          - type: 'null'
+          title: Company Id
+        action:
+          type: string
+          title: Action
+        entity_type:
+          type: string
+          title: Entity Type
+        entity_id:
+          anyOf:
+          - type: string
+            format: uuid
+          - type: 'null'
+          title: Entity Id
+        previous_value:
+          anyOf:
+          - additionalProperties: true
+            type: object
+          - items: {}
+            type: array
+          - type: 'null'
+          title: Previous Value
+        new_value:
+          anyOf:
+          - additionalProperties: true
+            type: object
+          - items: {}
+            type: array
+          - type: 'null'
+          title: New Value
+        reason:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Reason
+        created_at:
+          type: string
+          format: date-time
+          title: Created At
+      type: object
+      required:
+      - id
+      - actor_user_id
+      - actor_type
+      - company_id
+      - action
+      - entity_type
+      - entity_id
+      - previous_value
+      - new_value
+      - reason
+      - created_at
+      title: AuditLogItem
+    AuthorizedBrandResponse:
+      properties:
+        brand_company_id:
+          type: string
+          format: uuid
+          title: Brand Company Id
+        brand_name:
+          type: string
+          title: Brand Name
+      type: object
+      required:
+      - brand_company_id
+      - brand_name
+      title: AuthorizedBrandResponse
+    BatchResponse:
+      properties:
+        id:
+          type: string
+          format: uuid
+          title: Id
+        product_id:
+          type: string
+          format: uuid
+          title: Product Id
+        batch_number:
+          type: string
+          title: Batch Number
+        mfg_date:
+          type: string
+          format: date
+          title: Mfg Date
+        exp_date:
+          type: string
+          format: date
+          title: Exp Date
+        total_units:
+          type: integer
+          title: Total Units
+        generated_units:
+          type: integer
+          title: Generated Units
+        revoked_at:
+          anyOf:
+          - type: string
+            format: date-time
+          - type: 'null'
+          title: Revoked At
+        revoked_reason:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Revoked Reason
+        created_at:
+          type: string
+          format: date-time
+          title: Created At
+      type: object
+      required:
+      - id
+      - product_id
+      - batch_number
+      - mfg_date
+      - exp_date
+      - total_units
+      - generated_units
+      - revoked_at
+      - revoked_reason
+      - created_at
+      title: BatchResponse
+      description: Shared `Batch` response matching api-spec §0.10.
+    BrandAlertResponse:
+      properties:
+        id:
+          type: string
+          format: uuid
+          title: Id
+        alert_type:
+          $ref: '#/components/schemas/AlertType'
+        severity:
+          $ref: '#/components/schemas/Severity'
+        confidence:
+          $ref: '#/components/schemas/Confidence'
+        status:
+          $ref: '#/components/schemas/AlertStatus'
+        qr_unit_id:
+          anyOf:
+          - type: string
+            format: uuid
+          - type: 'null'
+          title: Qr Unit Id
+        shipment_id:
+          anyOf:
+          - type: string
+            format: uuid
+          - type: 'null'
+          title: Shipment Id
+        detected_at:
+          type: string
+          format: date-time
+          title: Detected At
+        resolved_at:
+          anyOf:
+          - type: string
+            format: date-time
+          - type: 'null'
+          title: Resolved At
+      type: object
+      required:
+      - id
+      - alert_type
+      - severity
+      - confidence
+      - status
+      - qr_unit_id
+      - shipment_id
+      - detected_at
+      - resolved_at
+      title: BrandAlertResponse
+      description: Manufacturer read-only fraud alert excluding internal `reason`
+        and `disposition` (§8.1).
+    BrandScanEventResponse:
+      properties:
+        created_at:
+          type: string
+          format: date-time
+          title: Created At
+        scan_result:
+          $ref: '#/components/schemas/ScanResult'
+        counted:
+          type: boolean
+          title: Counted
+        region_code:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Region Code
+      type: object
+      required:
+      - created_at
+      - scan_result
+      - counted
+      - region_code
+      title: BrandScanEventResponse
+      description: Sanitized manufacturer scan event excluding device/IP hashes &
+        exclusions (§8.3).
+    CategoryResponse:
+      properties:
+        id:
+          type: string
+          format: uuid
+          title: Id
+        name:
+          type: string
+          title: Name
+        slug:
+          type: string
+          title: Slug
+        description:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Description
+        is_active:
+          type: boolean
+          title: Is Active
+        created_at:
+          type: string
+          format: date-time
+          title: Created At
+        updated_at:
+          type: string
+          format: date-time
+          title: Updated At
+      type: object
+      required:
+      - id
+      - name
+      - slug
+      - description
+      - is_active
+      - created_at
+      - updated_at
+      title: CategoryResponse
+      description: Shared industry category schema (`Category`).
+    CompanyRole:
+      type: string
+      enum:
+      - COMPANY_ADMIN
+      - MANAGER
+      - STAFF
+      title: CompanyRole
+    CompanyStatus:
+      type: string
+      enum:
+      - ACTIVE
+      - SUSPENDED
+      title: CompanyStatus
+    CompanyType:
+      type: string
+      enum:
+      - MANUFACTURER
+      - DISTRIBUTOR
+      - SUPPLIER
+      - DEALER
+      - RETAILER
+      title: CompanyType
+    Confidence:
+      type: string
+      enum:
+      - LOW
+      - HIGH
+      title: Confidence
+    ConfirmPrintedResponse:
+      properties:
+        pdf_available:
+          type: boolean
+          title: Pdf Available
+      type: object
+      required:
+      - pdf_available
+      title: ConfirmPrintedResponse
+      description: Confirmation response after deleting generated PDF (api-spec §5.4).
+    CreateBatchRequest:
+      properties:
+        product_id:
+          type: string
+          format: uuid
+          title: Product Id
+        batch_number:
+          type: string
+          maxLength: 100
+          minLength: 1
+          title: Batch Number
+        mfg_date:
+          type: string
+          format: date
+          title: Mfg Date
+        exp_date:
+          type: string
+          format: date
+          title: Exp Date
+        total_units:
+          type: integer
+          maximum: 10000000.0
+          exclusiveMinimum: 0.0
+          title: Total Units
+      type: object
+      required:
+      - product_id
+      - batch_number
+      - mfg_date
+      - exp_date
+      - total_units
+      title: CreateBatchRequest
+    CreateCategoryAdminRequest:
+      properties:
+        name:
+          type: string
+          maxLength: 120
+          minLength: 2
+          title: Name
+        slug:
+          type: string
+          maxLength: 80
+          minLength: 2
+          title: Slug
+        description:
+          anyOf:
+          - type: string
+            maxLength: 500
+          - type: 'null'
+          title: Description
+        reason:
+          type: string
+          maxLength: 1000
+          minLength: 1
+          title: Reason
+      type: object
+      required:
+      - name
+      - slug
+      - reason
+      title: CreateCategoryAdminRequest
+    CreateCompanyAdminRequest:
+      properties:
+        name:
+          type: string
+          maxLength: 200
+          minLength: 2
+          title: Name
+        type:
+          $ref: '#/components/schemas/CompanyType'
+        gstin:
+          anyOf:
+          - type: string
+            maxLength: 20
+          - type: 'null'
+          title: Gstin
+        primary_category_id:
+          anyOf:
+          - type: string
+            format: uuid
+          - type: 'null'
+          title: Primary Category Id
+        city:
+          anyOf:
+          - type: string
+            maxLength: 120
+          - type: 'null'
+          title: City
+        state:
+          anyOf:
+          - type: string
+            maxLength: 120
+          - type: 'null'
+          title: State
+        admin_email:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Admin Email
+        admin_phone:
+          anyOf:
+          - type: string
+            maxLength: 20
+          - type: 'null'
+          title: Admin Phone
+        reason:
+          type: string
+          maxLength: 1000
+          minLength: 1
+          title: Reason
+      type: object
+      required:
+      - name
+      - type
+      - reason
+      title: CreateCompanyAdminRequest
+    CreateFraudReportRequest:
+      properties:
+        otp_request_id:
+          type: string
+          format: uuid
+          title: Otp Request Id
+        otp:
+          type: string
+          maxLength: 12
+          minLength: 4
+          title: Otp
+        qr_code:
+          anyOf:
+          - type: string
+            maxLength: 200
+          - type: 'null'
+          title: Qr Code
+        description:
+          type: string
+          maxLength: 2000
+          minLength: 1
+          title: Description
+      type: object
+      required:
+      - otp_request_id
+      - otp
+      - description
+      title: CreateFraudReportRequest
+      description: Public OTP-authenticated fraud report payload (§10.6).
+    CreatePartnerInviteRequest:
+      properties:
+        brand_company_id:
+          anyOf:
+          - type: string
+            format: uuid
+          - type: 'null'
+          title: Brand Company Id
+        target_type:
+          $ref: '#/components/schemas/CompanyType'
+        max_uses:
+          type: integer
+          maximum: 500.0
+          minimum: 1.0
+          title: Max Uses
+          default: 1
+        expires_in_hours:
+          type: integer
+          maximum: 720.0
+          minimum: 1.0
+          title: Expires In Hours
+          default: 168
+      type: object
+      required:
+      - target_type
+      title: CreatePartnerInviteRequest
+    CreateProductRequest:
+      properties:
+        category_id:
+          type: string
+          format: uuid
+          title: Category Id
+        sku:
+          type: string
+          maxLength: 80
+          minLength: 1
+          title: Sku
+        name:
+          type: string
+          maxLength: 200
+          minLength: 2
+          title: Name
+        pack_size:
+          anyOf:
+          - type: string
+            maxLength: 120
+          - type: 'null'
+          title: Pack Size
+        mrp:
+          anyOf:
+          - type: number
+            minimum: 0.0
+          - type: string
+          title: Mrp
+        description:
+          anyOf:
+          - type: string
+            maxLength: 2000
+          - type: 'null'
+          title: Description
+        consumer_helpline:
+          anyOf:
+          - type: string
+            maxLength: 120
+          - type: 'null'
+          title: Consumer Helpline
+      type: object
+      required:
+      - category_id
+      - sku
+      - name
+      - mrp
+      title: CreateProductRequest
+    CreateQrJobRequest:
+      properties:
+        requested_units:
+          type: integer
+          maximum: 100000.0
+          minimum: 1.0
+          title: Requested Units
+        label_format:
+          type: string
+          enum:
+          - A4_4x10
+          - THERMAL_50x25
+          - THERMAL_38x25
+          - CUSTOM
+          title: Label Format
+          default: A4_4x10
+        label_config:
+          anyOf:
+          - $ref: '#/components/schemas/CustomLabelConfig'
+          - type: 'null'
+        show_product_name:
+          type: boolean
+          title: Show Product Name
+          default: false
+      type: object
+      required:
+      - requested_units
+      title: CreateQrJobRequest
+    CreateQrJobResponse:
+      properties:
+        job_id:
+          type: string
+          format: uuid
+          title: Job Id
+        status:
+          $ref: '#/components/schemas/JobStatus'
+        requested_units:
+          type: integer
+          title: Requested Units
+        label_format:
+          type: string
+          title: Label Format
+      type: object
+      required:
+      - job_id
+      - status
+      - requested_units
+      - label_format
+      title: CreateQrJobResponse
+      description: Immediate 202 acceptance payload matching api-spec §5.1.
+    CreateSaleRequest:
+      properties:
+        qr_code:
+          type: string
+          maxLength: 256
+          minLength: 1
+          title: Qr Code
+      type: object
+      required:
+      - qr_code
+      title: CreateSaleRequest
+      description: POS scan-to-sell request carrying a verify URL or compact signed
+        QR payload (§7.3).
+    CreateShipmentRequest:
+      properties:
+        receiver_company_id:
+          type: string
+          format: uuid
+          title: Receiver Company Id
+        qr_codes:
+          anyOf:
+          - items:
+              type: string
+            type: array
+          - type: 'null'
+          title: Qr Codes
+        batch_id:
+          anyOf:
+          - type: string
+            format: uuid
+          - type: 'null'
+          title: Batch Id
+        count:
+          anyOf:
+          - type: integer
+          - type: 'null'
+          title: Count
+      type: object
+      required:
+      - receiver_company_id
+      title: CreateShipmentRequest
+      description: Dispatch payload accepting either `qr_codes[]` or `batch_id + count`
+        (`api-spec §6.2`).
+    CreateStaffRequest:
+      properties:
+        email:
+          type: string
+          title: Email
+        phone:
+          anyOf:
+          - type: string
+            maxLength: 20
+          - type: 'null'
+          title: Phone
+        platform_role:
+          $ref: '#/components/schemas/PlatformRole'
+        reason:
+          type: string
+          maxLength: 1000
+          minLength: 1
+          title: Reason
+      type: object
+      required:
+      - email
+      - platform_role
+      - reason
+      title: CreateStaffRequest
+    CurrentCompanyResponse:
+      properties:
+        id:
+          type: string
+          format: uuid
+          title: Id
+        name:
+          type: string
+          title: Name
+        type:
+          $ref: '#/components/schemas/CompanyType'
+        gstin:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Gstin
+        primary_category_id:
+          anyOf:
+          - type: string
+            format: uuid
+          - type: 'null'
+          title: Primary Category Id
+        city:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: City
+        state:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: State
+        status:
+          $ref: '#/components/schemas/CompanyStatus'
+        my_role:
+          $ref: '#/components/schemas/CompanyRole'
+      type: object
+      required:
+      - id
+      - name
+      - type
+      - gstin
+      - primary_category_id
+      - city
+      - state
+      - status
+      - my_role
+      title: CurrentCompanyResponse
+    CustomLabelConfig:
+      properties:
+        page_width_mm:
+          type: number
+          maximum: 1000.0
+          exclusiveMinimum: 0.0
+          title: Page Width Mm
+        page_height_mm:
+          type: number
+          maximum: 1000.0
+          exclusiveMinimum: 0.0
+          title: Page Height Mm
+        label_width_mm:
+          type: number
+          maximum: 500.0
+          minimum: 15.0
+          title: Label Width Mm
+        label_height_mm:
+          type: number
+          maximum: 500.0
+          minimum: 15.0
+          title: Label Height Mm
+        columns:
+          type: integer
+          maximum: 20.0
+          minimum: 1.0
+          title: Columns
+        rows:
+          type: integer
+          maximum: 50.0
+          minimum: 1.0
+          title: Rows
+        margin_mm:
+          type: number
+          maximum: 100.0
+          minimum: 0.0
+          title: Margin Mm
+      type: object
+      required:
+      - page_width_mm
+      - page_height_mm
+      - label_width_mm
+      - label_height_mm
+      - columns
+      - rows
+      - margin_mm
+      title: CustomLabelConfig
+      description: Explicit physical dimensions (mm) and grid counts for CUSTOM label
+        sheets.
+    DeviceBlocklistItemResponse:
+      properties:
+        device_id_hash:
+          type: string
+          title: Device Id Hash
+        reason:
+          type: string
+          title: Reason
+        alert_id:
+          type: string
+          format: uuid
+          title: Alert Id
+        created_by:
+          type: string
+          format: uuid
+          title: Created By
+        created_at:
+          type: string
+          format: date-time
+          title: Created At
+      type: object
+      required:
+      - device_id_hash
+      - reason
+      - alert_id
+      - created_by
+      - created_at
+      title: DeviceBlocklistItemResponse
+      description: Blocked synthetic/attack device hash record (§9.14).
+    ExclusionReason:
+      type: string
+      enum:
+      - NO_DEVICE
+      - BOT_USER_AGENT
+      - DATACENTER_IP
+      - DUPLICATE_WINDOW
+      - OVER_RATE_LIMIT
+      title: ExclusionReason
+    ForgotPasswordRequest:
+      properties:
+        email:
+          type: string
+          title: Email
+      type: object
+      required:
+      - email
+      title: ForgotPasswordRequest
+    FraudReportCreatedResponse:
+      properties:
+        id:
+          type: string
+          format: uuid
+          title: Id
+        status:
+          $ref: '#/components/schemas/ReportStatus'
+      type: object
+      required:
+      - id
+      - status
+      title: FraudReportCreatedResponse
+      description: Public fraud report confirmation receipt.
+    FraudReportOtpRequest:
+      properties:
+        phone:
+          type: string
+          maxLength: 32
+          minLength: 4
+          title: Phone
+      type: object
+      required:
+      - phone
+      title: FraudReportOtpRequest
+      description: Public fraud report OTP dispatch payload (§10.5).
+    FraudReportOtpResponse:
+      properties:
+        otp_request_id:
+          type: string
+          format: uuid
+          title: Otp Request Id
+        expires_in:
+          type: integer
+          title: Expires In
+        resend_after:
+          type: integer
+          title: Resend After
+        dev_otp:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Dev Otp
+      type: object
+      required:
+      - otp_request_id
+      - expires_in
+      - resend_after
+      title: FraudReportOtpResponse
+      description: Public OTP challenge metadata (phone number is never echoed).
+    HTTPValidationError:
+      properties:
+        detail:
+          items:
+            $ref: '#/components/schemas/ValidationError'
+          type: array
+          title: Detail
+      type: object
+      title: HTTPValidationError
+    InventoryBatchInfo:
+      properties:
+        id:
+          type: string
+          format: uuid
+          title: Id
+        batch_number:
+          type: string
+          title: Batch Number
+        exp_date:
+          type: string
+          format: date
+          title: Exp Date
+      type: object
+      required:
+      - id
+      - batch_number
+      - exp_date
+      title: InventoryBatchInfo
+    InventoryBrandInfo:
+      properties:
+        id:
+          type: string
+          format: uuid
+          title: Id
+        name:
+          type: string
+          title: Name
+      type: object
+      required:
+      - id
+      - name
+      title: InventoryBrandInfo
+    InventoryItemResponse:
+      properties:
+        id:
+          type: string
+          format: uuid
+          title: Id
+        qr_unit_id:
+          type: string
+          format: uuid
+          title: Qr Unit Id
+        brand:
+          $ref: '#/components/schemas/InventoryBrandInfo'
+        batch:
+          $ref: '#/components/schemas/InventoryBatchInfo'
+        product:
+          $ref: '#/components/schemas/InventoryProductInfo'
+        status:
+          $ref: '#/components/schemas/InventoryStatus'
+        created_at:
+          type: string
+          format: date-time
+          title: Created At
+      type: object
+      required:
+      - id
+      - qr_unit_id
+      - brand
+      - batch
+      - product
+      - status
+      - created_at
+      title: InventoryItemResponse
+      description: Unit-level holder inventory entry (`api-spec §7.1`).
+    InventoryProductInfo:
+      properties:
+        id:
+          type: string
+          format: uuid
+          title: Id
+        name:
+          type: string
+          title: Name
+        sku:
+          type: string
+          title: Sku
+        pack_size:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Pack Size
+      type: object
+      required:
+      - id
+      - name
+      - sku
+      - pack_size
+      title: InventoryProductInfo
+    InventoryStatus:
+      type: string
+      enum:
+      - ACTIVE
+      - INACTIVE
+      title: InventoryStatus
+    InventorySummaryResponse:
+      properties:
+        brand_id:
+          type: string
+          format: uuid
+          title: Brand Id
+        brand_name:
+          type: string
+          title: Brand Name
+        batch_id:
+          type: string
+          format: uuid
+          title: Batch Id
+        batch_number:
+          type: string
+          title: Batch Number
+        product_id:
+          type: string
+          format: uuid
+          title: Product Id
+        product_sku:
+          type: string
+          title: Product Sku
+        product_name:
+          type: string
+          title: Product Name
+        pack_size:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Pack Size
+        exp_date:
+          type: string
+          format: date
+          title: Exp Date
+        available_qty:
+          type: integer
+          title: Available Qty
+        reserved_qty:
+          type: integer
+          title: Reserved Qty
+        total_qty:
+          type: integer
+          title: Total Qty
+      type: object
+      required:
+      - brand_id
+      - brand_name
+      - batch_id
+      - batch_number
+      - product_id
+      - product_sku
+      - product_name
+      - pack_size
+      - exp_date
+      - available_qty
+      - reserved_qty
+      - total_qty
+      title: InventorySummaryResponse
+      description: FEFO batch inventory summary (`api-spec §7.2`).
+    InviteMemberRequest:
+      properties:
+        email:
+          type: string
+          title: Email
+        role:
+          $ref: '#/components/schemas/CompanyRole'
+      type: object
+      required:
+      - email
+      - role
+      title: InviteMemberRequest
+    InviteMemberResponse:
+      properties:
+        email:
+          type: string
+          title: Email
+        role:
+          $ref: '#/components/schemas/CompanyRole'
+        dev_invite_url:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Dev Invite Url
+      type: object
+      required:
+      - email
+      - role
+      title: InviteMemberResponse
+    JobStatus:
+      type: string
+      enum:
+      - PENDING
+      - PROCESSING
+      - COMPLETED
+      - FAILED
+      title: JobStatus
+    LocationSource:
+      type: string
+      enum:
+      - IP
+      title: LocationSource
+    LoginResponse:
+      properties:
+        user:
+          $ref: '#/components/schemas/UserSummary'
+        memberships:
+          items:
+            $ref: '#/components/schemas/MembershipItem'
+          type: array
+          title: Memberships
+        session:
+          anyOf:
+          - $ref: '#/components/schemas/TokenSession'
+          - $ref: '#/components/schemas/SelectCompanySession'
+          title: Session
+      type: object
+      required:
+      - user
+      - memberships
+      - session
+      title: LoginResponse
+    MeResponse:
+      properties:
+        user:
+          $ref: '#/components/schemas/UserSummary'
+        active_company:
+          anyOf:
+          - $ref: '#/components/schemas/ActiveCompanySummary'
+          - type: 'null'
+      type: object
+      required:
+      - user
+      - active_company
+      title: MeResponse
+    MemberItemResponse:
+      properties:
+        user_id:
+          type: string
+          format: uuid
+          title: User Id
+        email:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Email
+        phone:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Phone
+        role:
+          $ref: '#/components/schemas/CompanyRole'
+        status:
+          $ref: '#/components/schemas/UserStatus'
+        created_at:
+          type: string
+          format: date-time
+          title: Created At
+      type: object
+      required:
+      - user_id
+      - email
+      - phone
+      - role
+      - status
+      - created_at
+      title: MemberItemResponse
+    MembershipItem:
+      properties:
+        company_id:
+          type: string
+          format: uuid
+          title: Company Id
+        company_name:
+          type: string
+          title: Company Name
+        company_type:
+          $ref: '#/components/schemas/CompanyType'
+        role:
+          $ref: '#/components/schemas/CompanyRole'
+      type: object
+      required:
+      - company_id
+      - company_name
+      - company_type
+      - role
+      title: MembershipItem
+    MissingResolution:
+      type: string
+      enum:
+      - FOUND
+      - LOST
+      title: MissingResolution
+    OnboardingOtpRequest:
+      properties:
+        invite_token:
+          type: string
+          maxLength: 256
+          minLength: 8
+          title: Invite Token
+        phone:
+          type: string
+          maxLength: 20
+          minLength: 8
+          title: Phone
+      type: object
+      required:
+      - invite_token
+      - phone
+      title: OnboardingOtpRequest
+    OnboardingRetailerRequest:
+      properties:
+        invite_token:
+          type: string
+          maxLength: 256
+          minLength: 8
+          title: Invite Token
+        otp_request_id:
+          type: string
+          format: uuid
+          title: Otp Request Id
+        otp:
+          type: string
+          maxLength: 12
+          minLength: 4
+          title: Otp
+        shop_name:
+          type: string
+          maxLength: 200
+          minLength: 2
+          title: Shop Name
+        gstin:
+          anyOf:
+          - type: string
+            maxLength: 20
+          - type: 'null'
+          title: Gstin
+        city:
+          type: string
+          maxLength: 120
+          minLength: 2
+          title: City
+        state:
+          type: string
+          maxLength: 120
+          minLength: 2
+          title: State
+      type: object
+      required:
+      - invite_token
+      - otp_request_id
+      - otp
+      - shop_name
+      - city
+      - state
+      title: OnboardingRetailerRequest
+    OnboardingRetailerResponse:
+      properties:
+        company_id:
+          type: string
+          format: uuid
+          title: Company Id
+        brand_company_id:
+          type: string
+          format: uuid
+          title: Brand Company Id
+        link_status:
+          $ref: '#/components/schemas/PartnerLinkStatus'
+        session:
+          anyOf:
+          - $ref: '#/components/schemas/TokenSession'
+          - $ref: '#/components/schemas/SelectCompanySession'
+          title: Session
+      type: object
+      required:
+      - company_id
+      - brand_company_id
+      - link_status
+      - session
+      title: OnboardingRetailerResponse
+    OtpRequestPayload:
+      properties:
+        phone:
+          type: string
+          maxLength: 20
+          minLength: 8
+          title: Phone
+      type: object
+      required:
+      - phone
+      title: OtpRequestPayload
+    OtpRequestResponse:
+      properties:
+        otp_request_id:
+          type: string
+          format: uuid
+          title: Otp Request Id
+        expires_in:
+          type: integer
+          title: Expires In
+        resend_after:
+          type: integer
+          title: Resend After
+        dev_otp:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Dev Otp
+      type: object
+      required:
+      - otp_request_id
+      - expires_in
+      - resend_after
+      title: OtpRequestResponse
+    OtpVerifyRequest:
+      properties:
+        phone:
+          type: string
+          maxLength: 20
+          minLength: 8
+          title: Phone
+        otp:
+          type: string
+          maxLength: 12
+          minLength: 4
+          title: Otp
+      type: object
+      required:
+      - phone
+      - otp
+      title: OtpVerifyRequest
+    PageResponse_AdminAlertResponse_:
+      properties:
+        items:
+          items:
+            $ref: '#/components/schemas/AdminAlertResponse'
+          type: array
+          title: Items
+        next_cursor:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Next Cursor
+      type: object
+      required:
+      - items
+      - next_cursor
+      title: PageResponse[AdminAlertResponse]
+    PageResponse_AdminCompanyItem_:
+      properties:
+        items:
+          items:
+            $ref: '#/components/schemas/AdminCompanyItem'
+          type: array
+          title: Items
+        next_cursor:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Next Cursor
+      type: object
+      required:
+      - items
+      - next_cursor
+      title: PageResponse[AdminCompanyItem]
+    PageResponse_AdminFraudReportItemResponse_:
+      properties:
+        items:
+          items:
+            $ref: '#/components/schemas/AdminFraudReportItemResponse'
+          type: array
+          title: Items
+        next_cursor:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Next Cursor
+      type: object
+      required:
+      - items
+      - next_cursor
+      title: PageResponse[AdminFraudReportItemResponse]
+    PageResponse_AdminStaffItem_:
+      properties:
+        items:
+          items:
+            $ref: '#/components/schemas/AdminStaffItem'
+          type: array
+          title: Items
+        next_cursor:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Next Cursor
+      type: object
+      required:
+      - items
+      - next_cursor
+      title: PageResponse[AdminStaffItem]
+    PageResponse_AuditLogItem_:
+      properties:
+        items:
+          items:
+            $ref: '#/components/schemas/AuditLogItem'
+          type: array
+          title: Items
+        next_cursor:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Next Cursor
+      type: object
+      required:
+      - items
+      - next_cursor
+      title: PageResponse[AuditLogItem]
+    PageResponse_BatchResponse_:
+      properties:
+        items:
+          items:
+            $ref: '#/components/schemas/BatchResponse'
+          type: array
+          title: Items
+        next_cursor:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Next Cursor
+      type: object
+      required:
+      - items
+      - next_cursor
+      title: PageResponse[BatchResponse]
+    PageResponse_BrandAlertResponse_:
+      properties:
+        items:
+          items:
+            $ref: '#/components/schemas/BrandAlertResponse'
+          type: array
+          title: Items
+        next_cursor:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Next Cursor
+      type: object
+      required:
+      - items
+      - next_cursor
+      title: PageResponse[BrandAlertResponse]
+    PageResponse_BrandScanEventResponse_:
+      properties:
+        items:
+          items:
+            $ref: '#/components/schemas/BrandScanEventResponse'
+          type: array
+          title: Items
+        next_cursor:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Next Cursor
+      type: object
+      required:
+      - items
+      - next_cursor
+      title: PageResponse[BrandScanEventResponse]
+    PageResponse_CategoryResponse_:
+      properties:
+        items:
+          items:
+            $ref: '#/components/schemas/CategoryResponse'
+          type: array
+          title: Items
+        next_cursor:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Next Cursor
+      type: object
+      required:
+      - items
+      - next_cursor
+      title: PageResponse[CategoryResponse]
+    PageResponse_DeviceBlocklistItemResponse_:
+      properties:
+        items:
+          items:
+            $ref: '#/components/schemas/DeviceBlocklistItemResponse'
+          type: array
+          title: Items
+        next_cursor:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Next Cursor
+      type: object
+      required:
+      - items
+      - next_cursor
+      title: PageResponse[DeviceBlocklistItemResponse]
+    PageResponse_InventoryItemResponse_:
+      properties:
+        items:
+          items:
+            $ref: '#/components/schemas/InventoryItemResponse'
+          type: array
+          title: Items
+        next_cursor:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Next Cursor
+      type: object
+      required:
+      - items
+      - next_cursor
+      title: PageResponse[InventoryItemResponse]
+    PageResponse_InventorySummaryResponse_:
+      properties:
+        items:
+          items:
+            $ref: '#/components/schemas/InventorySummaryResponse'
+          type: array
+          title: Items
+        next_cursor:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Next Cursor
+      type: object
+      required:
+      - items
+      - next_cursor
+      title: PageResponse[InventorySummaryResponse]
+    PageResponse_MemberItemResponse_:
+      properties:
+        items:
+          items:
+            $ref: '#/components/schemas/MemberItemResponse'
+          type: array
+          title: Items
+        next_cursor:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Next Cursor
+      type: object
+      required:
+      - items
+      - next_cursor
+      title: PageResponse[MemberItemResponse]
+    PageResponse_PartnerLinkResponse_:
+      properties:
+        items:
+          items:
+            $ref: '#/components/schemas/PartnerLinkResponse'
+          type: array
+          title: Items
+        next_cursor:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Next Cursor
+      type: object
+      required:
+      - items
+      - next_cursor
+      title: PageResponse[PartnerLinkResponse]
+    PageResponse_ProductResponse_:
+      properties:
+        items:
+          items:
+            $ref: '#/components/schemas/ProductResponse'
+          type: array
+          title: Items
+        next_cursor:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Next Cursor
+      type: object
+      required:
+      - items
+      - next_cursor
+      title: PageResponse[ProductResponse]
+    PageResponse_QrJobResponse_:
+      properties:
+        items:
+          items:
+            $ref: '#/components/schemas/QrJobResponse'
+          type: array
+          title: Items
+        next_cursor:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Next Cursor
+      type: object
+      required:
+      - items
+      - next_cursor
+      title: PageResponse[QrJobResponse]
+    PageResponse_SaleResponse_:
+      properties:
+        items:
+          items:
+            $ref: '#/components/schemas/SaleResponse'
+          type: array
+          title: Items
+        next_cursor:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Next Cursor
+      type: object
+      required:
+      - items
+      - next_cursor
+      title: PageResponse[SaleResponse]
+    PageResponse_ShipmentRejectionResponse_:
+      properties:
+        items:
+          items:
+            $ref: '#/components/schemas/ShipmentRejectionResponse'
+          type: array
+          title: Items
+        next_cursor:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Next Cursor
+      type: object
+      required:
+      - items
+      - next_cursor
+      title: PageResponse[ShipmentRejectionResponse]
+    PageResponse_ShipmentResponse_:
+      properties:
+        items:
+          items:
+            $ref: '#/components/schemas/ShipmentResponse'
+          type: array
+          title: Items
+        next_cursor:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Next Cursor
+      type: object
+      required:
+      - items
+      - next_cursor
+      title: PageResponse[ShipmentResponse]
+    PageResponse_UnitResponse_:
+      properties:
+        items:
+          items:
+            $ref: '#/components/schemas/UnitResponse'
+          type: array
+          title: Items
+        next_cursor:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Next Cursor
+      type: object
+      required:
+      - items
+      - next_cursor
+      title: PageResponse[UnitResponse]
+    PartnerInviteResponse:
+      properties:
+        id:
+          type: string
+          format: uuid
+          title: Id
+        invite_url:
+          type: string
+          title: Invite Url
+        target_type:
+          $ref: '#/components/schemas/CompanyType'
+        max_uses:
+          type: integer
+          title: Max Uses
+        expires_at:
+          type: string
+          format: date-time
+          title: Expires At
+      type: object
+      required:
+      - id
+      - invite_url
+      - target_type
+      - max_uses
+      - expires_at
+      title: PartnerInviteResponse
+    PartnerLinkResponse:
+      properties:
+        id:
+          type: string
+          format: uuid
+          title: Id
+        brand_company_id:
+          type: string
+          format: uuid
+          title: Brand Company Id
+        partner:
+          $ref: '#/components/schemas/PartnerSummary'
+        status:
+          $ref: '#/components/schemas/PartnerLinkStatus'
+        invited_by_company_id:
+          anyOf:
+          - type: string
+            format: uuid
+          - type: 'null'
+          title: Invited By Company Id
+        approved_at:
+          anyOf:
+          - type: string
+            format: date-time
+          - type: 'null'
+          title: Approved At
+        suspended_at:
+          anyOf:
+          - type: string
+            format: date-time
+          - type: 'null'
+          title: Suspended At
+        created_at:
+          type: string
+          format: date-time
+          title: Created At
+        dev_invite_url:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Dev Invite Url
+      type: object
+      required:
+      - id
+      - brand_company_id
+      - partner
+      - status
+      - invited_by_company_id
+      - approved_at
+      - suspended_at
+      - created_at
+      title: PartnerLinkResponse
+    PartnerLinkStatus:
+      type: string
+      enum:
+      - PENDING_APPROVAL
+      - ACTIVE
+      - SUSPENDED
+      - REJECTED
+      title: PartnerLinkStatus
+    PartnerSummary:
+      properties:
+        id:
+          type: string
+          format: uuid
+          title: Id
+        name:
+          type: string
+          title: Name
+        type:
+          $ref: '#/components/schemas/CompanyType'
+        city:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: City
+        state:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: State
+        status:
+          $ref: '#/components/schemas/CompanyStatus'
+      type: object
+      required:
+      - id
+      - name
+      - type
+      - city
+      - state
+      - status
+      title: PartnerSummary
+    PasswordLoginRequest:
+      properties:
+        email:
+          type: string
+          title: Email
+        password:
+          type: string
+          maxLength: 256
+          minLength: 1
+          title: Password
+      type: object
+      required:
+      - email
+      - password
+      title: PasswordLoginRequest
+    PlatformRole:
+      type: string
+      enum:
+      - SUPER_ADMIN
+      - PLATFORM_OPS
+      - FRAUD_ANALYST
+      - SUPPORT
+      - NONE
+      title: PlatformRole
+    ProductResponse:
+      properties:
+        id:
+          type: string
+          format: uuid
+          title: Id
+        category_id:
+          type: string
+          format: uuid
+          title: Category Id
+        category_name:
+          type: string
+          title: Category Name
+        sku:
+          type: string
+          title: Sku
+        name:
+          type: string
+          title: Name
+        pack_size:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Pack Size
+        mrp:
+          type: string
+          title: Mrp
+        description:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Description
+        consumer_helpline:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Consumer Helpline
+        created_at:
+          type: string
+          format: date-time
+          title: Created At
+        updated_at:
+          type: string
+          format: date-time
+          title: Updated At
+      type: object
+      required:
+      - id
+      - category_id
+      - category_name
+      - sku
+      - name
+      - pack_size
+      - mrp
+      - description
+      - consumer_helpline
+      - created_at
+      - updated_at
+      title: ProductResponse
+      description: Shared `Product` response matching api-spec §0.10.
+    PublicVerifyBatchInfo:
+      properties:
+        batch_number:
+          type: string
+          title: Batch Number
+        mfg_date:
+          type: string
+          format: date
+          title: Mfg Date
+        exp_date:
+          type: string
+          format: date
+          title: Exp Date
+      type: object
+      required:
+      - batch_number
+      - mfg_date
+      - exp_date
+      title: PublicVerifyBatchInfo
+      description: Safe customer-facing batch metadata.
+    PublicVerifyProductInfo:
+      properties:
+        brand_name:
+          type: string
+          title: Brand Name
+        name:
+          type: string
+          title: Name
+        category:
+          type: string
+          title: Category
+        pack_size:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Pack Size
+        mrp:
+          type: string
+          title: Mrp
+        consumer_helpline:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Consumer Helpline
+      type: object
+      required:
+      - brand_name
+      - name
+      - category
+      - pack_size
+      - mrp
+      - consumer_helpline
+      title: PublicVerifyProductInfo
+      description: Safe customer-facing product package metadata (never leaks B2B
+        parties).
+    PublicVerifyRequest:
+      properties:
+        qr_code:
+          type: string
+          maxLength: 200
+          minLength: 1
+          title: Qr Code
+      type: object
+      required:
+      - qr_code
+      title: PublicVerifyRequest
+      description: Customer PWA in-app QR verification payload (§10.4).
+    PublicVerifyResponse:
+      properties:
+        scan_result:
+          $ref: '#/components/schemas/ScanResult'
+        message:
+          type: string
+          title: Message
+        label:
+          anyOf:
+          - type: string
+            enum:
+            - SOLD
+            - IN_STOCK
+          - type: 'null'
+          title: Label
+        expired:
+          type: boolean
+          title: Expired
+        expires_on:
+          anyOf:
+          - type: string
+            format: date
+          - type: 'null'
+          title: Expires On
+        product:
+          anyOf:
+          - $ref: '#/components/schemas/PublicVerifyProductInfo'
+          - type: 'null'
+        batch:
+          anyOf:
+          - $ref: '#/components/schemas/PublicVerifyBatchInfo'
+          - type: 'null'
+      type: object
+      required:
+      - scan_result
+      - message
+      - label
+      - expired
+      - expires_on
+      - product
+      - batch
+      title: PublicVerifyResponse
+      description: Public verification outcome returned by POST /api/v1/verify (§10.4).
+    QrJobResponse:
+      properties:
+        job_id:
+          type: string
+          format: uuid
+          title: Job Id
+        batch_id:
+          type: string
+          format: uuid
+          title: Batch Id
+        status:
+          $ref: '#/components/schemas/JobStatus'
+        label_format:
+          type: string
+          title: Label Format
+        progress:
+          type: integer
+          title: Progress
+        requested_units:
+          type: integer
+          title: Requested Units
+        failure_reason:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Failure Reason
+        created_at:
+          type: string
+          format: date-time
+          title: Created At
+        completed_at:
+          anyOf:
+          - type: string
+            format: date-time
+          - type: 'null'
+          title: Completed At
+        pdf_available:
+          type: boolean
+          title: Pdf Available
+        pdf_expires_at:
+          anyOf:
+          - type: string
+            format: date-time
+          - type: 'null'
+          title: Pdf Expires At
+      type: object
+      required:
+      - job_id
+      - batch_id
+      - status
+      - label_format
+      - progress
+      - requested_units
+      - failure_reason
+      - created_at
+      - completed_at
+      - pdf_available
+      - pdf_expires_at
+      title: QrJobResponse
+      description: QR generation job status and PDF availability matching api-spec
+        §5.2.
+    ReasonRequest:
+      properties:
+        reason:
+          type: string
+          maxLength: 1000
+          minLength: 1
+          title: Reason
+      type: object
+      required:
+      - reason
+      title: ReasonRequest
+    RejectedScanResponse:
+      properties:
+        index:
+          type: integer
+          title: Index
+        reason:
+          $ref: '#/components/schemas/RejectionReason'
+      type: object
+      required:
+      - index
+      - reason
+      title: RejectedScanResponse
+    RejectionReason:
+      type: string
+      enum:
+      - INVALID_CODE
+      - ALREADY_IN_SHIPMENT
+      - WRONG_STATUS
+      - FOREIGN_UNIT
+      - ALREADY_HELD
+      title: RejectionReason
+    ReportStatus:
+      type: string
+      enum:
+      - OPEN
+      - RESOLVED
+      title: ReportStatus
+    ResetPasswordRequest:
+      properties:
+        token:
+          type: string
+          maxLength: 256
+          minLength: 8
+          title: Token
+        new_password:
+          type: string
+          maxLength: 256
+          minLength: 1
+          title: New Password
+      type: object
+      required:
+      - token
+      - new_password
+      title: ResetPasswordRequest
+    ResolveMissingResponse:
+      properties:
+        qr_unit_id:
+          type: string
+          format: uuid
+          title: Qr Unit Id
+        resolution:
+          $ref: '#/components/schemas/MissingResolution'
+        unit_status:
+          $ref: '#/components/schemas/UnitStatus'
+      type: object
+      required:
+      - qr_unit_id
+      - resolution
+      - unit_status
+      title: ResolveMissingResponse
+      description: Result of resolving a `MISSING` shipment item (`api-spec §6.6 &
+        §9.9`).
+    SaleProductInfo:
+      properties:
+        id:
+          type: string
+          format: uuid
+          title: Id
+        name:
+          type: string
+          title: Name
+        sku:
+          type: string
+          title: Sku
+        pack_size:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Pack Size
+        mrp:
+          type: string
+          title: Mrp
+      type: object
+      required:
+      - id
+      - name
+      - sku
+      - pack_size
+      - mrp
+      title: SaleProductInfo
+      description: Sold product display summary including MRP for POS checkout receipts.
+    SaleResponse:
+      properties:
+        id:
+          type: string
+          format: uuid
+          title: Id
+        qr_unit_id:
+          type: string
+          format: uuid
+          title: Qr Unit Id
+        sold_by:
+          type: string
+          format: uuid
+          title: Sold By
+        sold_by_email:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Sold By Email
+        sold_at:
+          type: string
+          format: date-time
+          title: Sold At
+        brand:
+          $ref: '#/components/schemas/InventoryBrandInfo'
+        batch:
+          $ref: '#/components/schemas/InventoryBatchInfo'
+        product:
+          $ref: '#/components/schemas/SaleProductInfo'
+      type: object
+      required:
+      - id
+      - qr_unit_id
+      - sold_by
+      - sold_at
+      - brand
+      - batch
+      - product
+      title: SaleResponse
+      description: Confirmed POS sale record returned on sell and in retailer sales
+        history (§7.3–7.4).
+    ScanEventBeaconRequest:
+      properties:
+        nonce:
+          type: string
+          maxLength: 512
+          minLength: 10
+          title: Nonce
+      type: object
+      required:
+      - nonce
+      title: ScanEventBeaconRequest
+      description: Visibility-gated public beacon payload (§10.3).
+    ScanResult:
+      type: string
+      enum:
+      - VERIFIED
+      - VERIFIED_WARNING
+      - INVALID
+      - REVOKED
+      - EXPIRED
+      title: ScanResult
+    ScanSource:
+      type: string
+      enum:
+      - IN_APP
+      - WEB_BEACON
+      title: ScanSource
+    SelectCompanyRequest:
+      properties:
+        login_ticket:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Login Ticket
+        company_id:
+          anyOf:
+          - type: string
+            format: uuid
+          - type: 'null'
+          title: Company Id
+      type: object
+      title: SelectCompanyRequest
+    SelectCompanySession:
+      properties:
+        type:
+          type: string
+          title: Type
+          default: SELECT_COMPANY
+        login_ticket:
+          type: string
+          title: Login Ticket
+        ticket_expires_in:
+          type: integer
+          title: Ticket Expires In
+      type: object
+      required:
+      - login_ticket
+      - ticket_expires_in
+      title: SelectCompanySession
+    Severity:
+      type: string
+      enum:
+      - LOW
+      - MEDIUM
+      - HIGH
+      - CRITICAL
+      title: Severity
+    ShipmentDetailResponse:
+      properties:
+        id:
+          type: string
+          format: uuid
+          title: Id
+        brand:
+          $ref: '#/components/schemas/ShipmentParty'
+        sender:
+          $ref: '#/components/schemas/ShipmentParty'
+        receiver:
+          $ref: '#/components/schemas/ShipmentParty'
+        status:
+          $ref: '#/components/schemas/ShipmentStatus'
+        expected_qty:
+          type: integer
+          title: Expected Qty
+        accepted_qty:
+          type: integer
+          title: Accepted Qty
+        missing_qty:
+          type: integer
+          title: Missing Qty
+        dispatched_at:
+          type: string
+          format: date-time
+          title: Dispatched At
+        dispatched_by:
+          type: string
+          format: uuid
+          title: Dispatched By
+        accepted_at:
+          anyOf:
+          - type: string
+            format: date-time
+          - type: 'null'
+          title: Accepted At
+        accepted_by:
+          anyOf:
+          - type: string
+            format: uuid
+          - type: 'null'
+          title: Accepted By
+        cancelled_at:
+          anyOf:
+          - type: string
+            format: date-time
+          - type: 'null'
+          title: Cancelled At
+        created_at:
+          type: string
+          format: date-time
+          title: Created At
+        items:
+          items:
+            $ref: '#/components/schemas/ShipmentItemResponse'
+          type: array
+          title: Items
+      type: object
+      required:
+      - id
+      - brand
+      - sender
+      - receiver
+      - status
+      - expected_qty
+      - accepted_qty
+      - missing_qty
+      - dispatched_at
+      - dispatched_by
+      - accepted_at
+      - accepted_by
+      - cancelled_at
+      - created_at
+      - items
+      title: ShipmentDetailResponse
+      description: Shipment metadata paired with `qr_unit_id`-ordered items (`api-spec
+        §6.2–6.3`).
+    ShipmentItemResponse:
+      properties:
+        qr_unit_id:
+          type: string
+          format: uuid
+          title: Qr Unit Id
+        status:
+          $ref: '#/components/schemas/ShipmentItemStatus'
+        resolution:
+          anyOf:
+          - $ref: '#/components/schemas/MissingResolution'
+          - type: 'null'
+        resolved_at:
+          anyOf:
+          - type: string
+            format: date-time
+          - type: 'null'
+          title: Resolved At
+        resolved_by:
+          anyOf:
+          - type: string
+            format: uuid
+          - type: 'null'
+          title: Resolved By
+      type: object
+      required:
+      - qr_unit_id
+      - status
+      title: ShipmentItemResponse
+    ShipmentItemStatus:
+      type: string
+      enum:
+      - PENDING
+      - ACCEPTED
+      - MISSING
+      title: ShipmentItemStatus
+    ShipmentParty:
+      properties:
+        id:
+          type: string
+          format: uuid
+          title: Id
+        name:
+          type: string
+          title: Name
+        type:
+          $ref: '#/components/schemas/CompanyType'
+      type: object
+      required:
+      - id
+      - name
+      - type
+      title: ShipmentParty
+      description: Shared shipment participant identity (`api-spec §0.10`).
+    ShipmentRejectionResponse:
+      properties:
+        id:
+          type: string
+          format: uuid
+          title: Id
+        reason:
+          $ref: '#/components/schemas/RejectionReason'
+        scanned_by:
+          type: string
+          format: uuid
+          title: Scanned By
+        qr_unit_id:
+          anyOf:
+          - type: string
+            format: uuid
+          - type: 'null'
+          title: Qr Unit Id
+        created_at:
+          type: string
+          format: date-time
+          title: Created At
+      type: object
+      required:
+      - id
+      - reason
+      - scanned_by
+      - qr_unit_id
+      - created_at
+      title: ShipmentRejectionResponse
+      description: Logged delivery rejection row (`api-spec §6.7`; `qr_unit_id` visible
+        to brand only).
+    ShipmentResponse:
+      properties:
+        id:
+          type: string
+          format: uuid
+          title: Id
+        brand:
+          $ref: '#/components/schemas/ShipmentParty'
+        sender:
+          $ref: '#/components/schemas/ShipmentParty'
+        receiver:
+          $ref: '#/components/schemas/ShipmentParty'
+        status:
+          $ref: '#/components/schemas/ShipmentStatus'
+        expected_qty:
+          type: integer
+          title: Expected Qty
+        accepted_qty:
+          type: integer
+          title: Accepted Qty
+        missing_qty:
+          type: integer
+          title: Missing Qty
+        dispatched_at:
+          type: string
+          format: date-time
+          title: Dispatched At
+        dispatched_by:
+          type: string
+          format: uuid
+          title: Dispatched By
+        accepted_at:
+          anyOf:
+          - type: string
+            format: date-time
+          - type: 'null'
+          title: Accepted At
+        accepted_by:
+          anyOf:
+          - type: string
+            format: uuid
+          - type: 'null'
+          title: Accepted By
+        cancelled_at:
+          anyOf:
+          - type: string
+            format: date-time
+          - type: 'null'
+          title: Cancelled At
+        created_at:
+          type: string
+          format: date-time
+          title: Created At
+      type: object
+      required:
+      - id
+      - brand
+      - sender
+      - receiver
+      - status
+      - expected_qty
+      - accepted_qty
+      - missing_qty
+      - dispatched_at
+      - dispatched_by
+      - accepted_at
+      - accepted_by
+      - cancelled_at
+      - created_at
+      title: ShipmentResponse
+      description: Shared `Shipment` summary (`api-spec §0.10`).
+    ShipmentStatus:
+      type: string
+      enum:
+      - DISPATCHED
+      - RECEIVED
+      - RECEIVED_WITH_DISCREPANCY
+      - CANCELLED
+      title: ShipmentStatus
+    Stock360Response:
+      properties:
+        brand_company_id:
+          type: string
+          format: uuid
+          title: Brand Company Id
+        total_units:
+          type: integer
+          title: Total Units
+        manufactured:
+          type: integer
+          title: Manufactured
+        in_transit:
+          type: integer
+          title: In Transit
+        at_distributor:
+          type: integer
+          title: At Distributor
+        at_supplier:
+          type: integer
+          title: At Supplier
+        at_dealer:
+          type: integer
+          title: At Dealer
+        at_retailer:
+          type: integer
+          title: At Retailer
+        sold:
+          type: integer
+          title: Sold
+        missing:
+          type: integer
+          title: Missing
+        revoked:
+          type: integer
+          title: Revoked
+      type: object
+      required:
+      - brand_company_id
+      - total_units
+      - manufactured
+      - in_transit
+      - at_distributor
+      - at_supplier
+      - at_dealer
+      - at_retailer
+      - sold
+      - missing
+      - revoked
+      title: Stock360Response
+      description: Live 5-tier brand custody distribution (`GET /api/v1/stock-360`,
+        api-spec §3.10).
+    TokenSession:
+      properties:
+        type:
+          type: string
+          title: Type
+          default: TOKENS
+        access_token:
+          type: string
+          title: Access Token
+        expires_in:
+          type: integer
+          title: Expires In
+      type: object
+      required:
+      - access_token
+      - expires_in
+      title: TokenSession
+    UnitAction:
+      type: string
+      enum:
+      - GENERATE
+      - DISPATCH
+      - CANCEL_DISPATCH
+      - ACCEPT
+      - MARK_MISSING
+      - RESOLVE_FOUND
+      - RESOLVE_LOST
+      - SELL
+      - REVOKE
+      title: UnitAction
+    UnitDetailResponse:
+      properties:
+        id:
+          type: string
+          format: uuid
+          title: Id
+        batch_id:
+          type: string
+          format: uuid
+          title: Batch Id
+        product_id:
+          type: string
+          format: uuid
+          title: Product Id
+        status:
+          $ref: '#/components/schemas/UnitStatus'
+        effective_status:
+          $ref: '#/components/schemas/UnitStatus'
+        expired:
+          type: boolean
+          title: Expired
+        current_holder_id:
+          type: string
+          format: uuid
+          title: Current Holder Id
+        current_shipment_id:
+          anyOf:
+          - type: string
+            format: uuid
+          - type: 'null'
+          title: Current Shipment Id
+        key_version:
+          type: integer
+          title: Key Version
+        created_at:
+          type: string
+          format: date-time
+          title: Created At
+        history:
+          items:
+            $ref: '#/components/schemas/UnitStatusEventResponse'
+          type: array
+          title: History
+      type: object
+      required:
+      - id
+      - batch_id
+      - product_id
+      - status
+      - effective_status
+      - expired
+      - current_holder_id
+      - current_shipment_id
+      - key_version
+      - created_at
+      - history
+      title: UnitDetailResponse
+      description: Unit metadata paired with chronological visible `unit_status_events`
+        (§4.2).
+    UnitLookupRequest:
+      properties:
+        qr_code:
+          type: string
+          maxLength: 256
+          minLength: 1
+          title: Qr Code
+      type: object
+      required:
+      - qr_code
+      title: UnitLookupRequest
+    UnitResponse:
+      properties:
+        id:
+          type: string
+          format: uuid
+          title: Id
+        batch_id:
+          type: string
+          format: uuid
+          title: Batch Id
+        product_id:
+          type: string
+          format: uuid
+          title: Product Id
+        status:
+          $ref: '#/components/schemas/UnitStatus'
+        effective_status:
+          $ref: '#/components/schemas/UnitStatus'
+        expired:
+          type: boolean
+          title: Expired
+        current_holder_id:
+          type: string
+          format: uuid
+          title: Current Holder Id
+        current_shipment_id:
+          anyOf:
+          - type: string
+            format: uuid
+          - type: 'null'
+          title: Current Shipment Id
+        key_version:
+          type: integer
+          title: Key Version
+        created_at:
+          type: string
+          format: date-time
+          title: Created At
+      type: object
+      required:
+      - id
+      - batch_id
+      - product_id
+      - status
+      - effective_status
+      - expired
+      - current_holder_id
+      - current_shipment_id
+      - key_version
+      - created_at
+      title: UnitResponse
+      description: Shared `Unit` response matching api-spec §0.10.
+    UnitStatus:
+      type: string
+      enum:
+      - MANUFACTURED
+      - IN_TRANSIT
+      - IN_CUSTODY
+      - AT_RETAILER
+      - SOLD
+      - MISSING
+      - REVOKED
+      title: UnitStatus
+    UnitStatusEventResponse:
+      properties:
+        id:
+          type: string
+          format: uuid
+          title: Id
+        previous_status:
+          anyOf:
+          - $ref: '#/components/schemas/UnitStatus'
+          - type: 'null'
+        new_status:
+          $ref: '#/components/schemas/UnitStatus'
+        action:
+          $ref: '#/components/schemas/UnitAction'
+        actor_type:
+          $ref: '#/components/schemas/ActorType'
+        actor_user_id:
+          anyOf:
+          - type: string
+            format: uuid
+          - type: 'null'
+          title: Actor User Id
+        company_id:
+          type: string
+          format: uuid
+          title: Company Id
+        shipment_id:
+          anyOf:
+          - type: string
+            format: uuid
+          - type: 'null'
+          title: Shipment Id
+        sale_id:
+          anyOf:
+          - type: string
+            format: uuid
+          - type: 'null'
+          title: Sale Id
+        reason:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Reason
+        created_at:
+          type: string
+          format: date-time
+          title: Created At
+      type: object
+      required:
+      - id
+      - previous_status
+      - new_status
+      - action
+      - actor_type
+      - actor_user_id
+      - company_id
+      - shipment_id
+      - sale_id
+      - reason
+      - created_at
+      title: UnitStatusEventResponse
+    UpdateAdminAlertRequest:
+      properties:
+        status:
+          $ref: '#/components/schemas/AlertStatus'
+        assigned_to:
+          anyOf:
+          - type: string
+            format: uuid
+          - type: 'null'
+          title: Assigned To
+        reason:
+          anyOf:
+          - type: string
+            maxLength: 1000
+          - type: 'null'
+          title: Reason
+        disposition:
+          anyOf:
+          - $ref: '#/components/schemas/AlertDisposition'
+          - type: 'null'
+        resolution_reason:
+          anyOf:
+          - type: string
+            maxLength: 1000
+          - type: 'null'
+          title: Resolution Reason
+        block_device_hashes:
+          anyOf:
+          - items:
+              type: string
+            type: array
+          - type: 'null'
+          title: Block Device Hashes
+      type: object
+      required:
+      - status
+      title: UpdateAdminAlertRequest
+      description: Investigate or resolve an alert (§9.13).
+    UpdateAdminFraudReportRequest:
+      properties:
+        status:
+          type: string
+          const: RESOLVED
+          title: Status
+        reason:
+          type: string
+          maxLength: 1000
+          minLength: 1
+          title: Reason
+      type: object
+      required:
+      - status
+      - reason
+      title: UpdateAdminFraudReportRequest
+      description: Resolve an `OPEN` public fraud report (`Fraud` write role, §9.17).
+    UpdateCategoryAdminRequest:
+      properties:
+        name:
+          anyOf:
+          - type: string
+            maxLength: 120
+            minLength: 2
+          - type: 'null'
+          title: Name
+        description:
+          anyOf:
+          - type: string
+            maxLength: 500
+          - type: 'null'
+          title: Description
+        is_active:
+          anyOf:
+          - type: boolean
+          - type: 'null'
+          title: Is Active
+        reason:
+          type: string
+          maxLength: 1000
+          minLength: 1
+          title: Reason
+      type: object
+      required:
+      - reason
+      title: UpdateCategoryAdminRequest
+    UpdateMemberRoleRequest:
+      properties:
+        role:
+          $ref: '#/components/schemas/CompanyRole'
+      type: object
+      required:
+      - role
+      title: UpdateMemberRoleRequest
+    UpdateProductRequest:
+      properties:
+        category_id:
+          anyOf:
+          - type: string
+            format: uuid
+          - type: 'null'
+          title: Category Id
+        sku:
+          anyOf:
+          - type: string
+            maxLength: 80
+            minLength: 1
+          - type: 'null'
+          title: Sku
+        name:
+          anyOf:
+          - type: string
+            maxLength: 200
+            minLength: 2
+          - type: 'null'
+          title: Name
+        pack_size:
+          anyOf:
+          - type: string
+            maxLength: 120
+          - type: 'null'
+          title: Pack Size
+        mrp:
+          anyOf:
+          - type: number
+            minimum: 0.0
+          - type: string
+          - type: 'null'
+          title: Mrp
+        description:
+          anyOf:
+          - type: string
+            maxLength: 2000
+          - type: 'null'
+          title: Description
+        consumer_helpline:
+          anyOf:
+          - type: string
+            maxLength: 120
+          - type: 'null'
+          title: Consumer Helpline
+      type: object
+      title: UpdateProductRequest
+    UpdateStaffRequest:
+      properties:
+        platform_role:
+          anyOf:
+          - $ref: '#/components/schemas/PlatformRole'
+          - type: 'null'
+        status:
+          anyOf:
+          - $ref: '#/components/schemas/UserStatus'
+          - type: 'null'
+        reason:
+          type: string
+          maxLength: 1000
+          minLength: 1
+          title: Reason
+      type: object
+      required:
+      - reason
+      title: UpdateStaffRequest
+    UserStatus:
+      type: string
+      enum:
+      - INVITED
+      - ACTIVE
+      - SUSPENDED
+      title: UserStatus
+    UserSummary:
+      properties:
+        id:
+          type: string
+          format: uuid
+          title: Id
+        email:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Email
+        phone:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Phone
+        platform_role:
+          $ref: '#/components/schemas/PlatformRole'
+      type: object
+      required:
+      - id
+      - email
+      - phone
+      - platform_role
+      title: UserSummary
+    ValidationError:
+      properties:
+        loc:
+          items:
+            anyOf:
+            - type: string
+            - type: integer
+          type: array
+          title: Location
+        msg:
+          type: string
+          title: Message
+        type:
+          type: string
+          title: Error Type
+        input:
+          title: Input
+        ctx:
+          type: object
+          title: Context
+      type: object
+      required:
+      - loc
+      - msg
+      - type
+      title: ValidationError
+  securitySchemes:
+    HTTPBearer:
+      type: http
+      scheme: bearer

@@ -8,11 +8,47 @@ on:
 
 jobs:
   backend:
-    name: Backend Lint, Typecheck & Tests
+    name: Backend Lint, Typecheck, OpenAPI & Integration Tests
     runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_DB: productensure
+          POSTGRES_USER: pe_migrator
+          POSTGRES_PASSWORD: pe_migrator_ci_pw
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd="pg_isready -U pe_migrator -d productensure"
+          --health-interval=5s
+          --health-timeout=5s
+          --health-retries=10
+      redis:
+        image: redis:7-alpine
+        ports:
+          - 6379:6379
+        options: >-
+          --health-cmd="redis-cli ping"
+          --health-interval=5s
+          --health-timeout=3s
+          --health-retries=10
     defaults:
       run:
         working-directory: backend
+    env:
+      ENVIRONMENT: test
+      DATABASE_URL: postgresql+psycopg://pe_app:pe_app_ci_pw@127.0.0.1:5432/productensure
+      MIGRATOR_DATABASE_URL: postgresql+psycopg://pe_migrator:pe_migrator_ci_pw@127.0.0.1:5432/productensure
+      CACHE_BACKEND: memory
+      JOB_RUNNER: background
+      STORAGE_BACKEND: local
+      SMS_PROVIDER: console
+      EMAIL_PROVIDER: console
+      JWT_SECRET: ci_test_jwt_secret_value_0123456789abcdef0123456789abcdef
+      QR_KEYS_JSON: '[{"kv":1,"secret":"4b2c850db19a7310c1bfd69176596f419b69f6f9357c5ffb653484ba70141076","status":"ACTIVE","created_at":"2026-12-03T00:00:00Z"}]'
+      NONCE_KEYS_JSON: '[{"nkv":1,"secret":"083f8ef76fabcab38ea1bc7a9d35e32effcb942e0cf4d1517544d957ef2da90a","status":"ACTIVE","created_at":"2026-12-03T00:00:00Z"}]'
+      HMAC_PEPPERS_JSON: '{"phone":"ee17c2e8bf41b5f8c75cf6213b80263b6c8353887f19e8bd21f1611d2d52a041","device":"f17f9b6789f9798aee509bbe0ee29a410917b54fcb6f7a7447cacc1b4977cebc","ip_prefix":"a5b9041ab056e0b459d69244dafea8a0b19ad9922d54adca57c4ba3b09a89b2a","unresolved_code":"fd76112602935671050344f1ec88d1ba59b4c2648f496f833a8eb9f7a2d10a0c","report_fingerprint":"50cdc575dce778c6a74e889131a7ddd7fdb8fa0d0c3d13177c529dbb51611032","cookie":"1ce5c44950c62a2b6186340c772cc052ffd892298bed7535b0b7603dd5c80002"}'
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -24,15 +60,21 @@ jobs:
         run: |
           python -m pip install --upgrade pip
           pip install -e ".[dev]"
+      - name: Initialize Postgres roles and run Alembic migrations
+        run: |
+          python -c "import os, psycopg; c = psycopg.connect(os.environ['MIGRATOR_DATABASE_URL'].replace('postgresql+psycopg://', 'postgresql://'), autocommit=True); c.execute(\"DO \$\$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'pe_app') THEN CREATE ROLE pe_app WITH LOGIN PASSWORD 'pe_app_ci_pw'; END IF; END \$\$;\")"
+          alembic upgrade head
       - name: Ruff check
-        run: ruff check src tests
+        run: ruff check src scripts tests
       - name: Mypy strict check
-        run: mypy --strict src
+        run: mypy --strict src scripts
+      - name: Check OpenAPI spec drift
+        run: python -m scripts.export_openapi --check
       - name: Pytest suite
         run: pytest
 
   frontend:
-    name: Frontend Typecheck & Build
+    name: Frontend Typecheck, Tests & Build
     runs-on: ubuntu-latest
     defaults:
       run:
@@ -42,12 +84,11 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: "22"
-      - name: Verify frontend build when initialized
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - name: Install, test, and build frontend
         run: |
-          if [ -s package.json ]; then
-            npm ci || npm install
-            npm run typecheck
-            npm run build
-          else
-            echo "Frontend package.json pending Phase 1 initialization."
-          fi
+          npm ci
+          npm run typecheck
+          npm test -- --maxWorkers=1
+          npm run build
