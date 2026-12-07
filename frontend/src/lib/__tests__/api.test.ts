@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { apiRequest, createIdempotencyKey } from "../api";
+import { apiRequest, createIdempotencyKey, downloadFileWithAuth } from "../api";
 import { clearAccessToken, getAccessToken, setAccessToken } from "../auth";
 import { ApiProblemError } from "../errors";
 
@@ -65,5 +65,24 @@ describe("Frontend auth memory & idempotency client", () => {
       }),
     ).rejects.toBeInstanceOf(ApiProblemError);
     expect(onSuspended).toHaveBeenCalledTimes(1);
+  });
+
+  it("omits cookies in downloadFileWithAuth so S3/B2 cross-origin 302 redirects succeed", async () => {
+    setAccessToken("jwt-download-token");
+    const fetchMock = vi.fn().mockResolvedValue(
+      new Response(new Uint8Array([37, 80, 68, 70]), {
+        status: 200,
+        headers: { "content-type": "application/pdf" },
+      }),
+    );
+    vi.stubGlobal("fetch", fetchMock);
+
+    await downloadFileWithAuth("/api/v1/qr-jobs/job-1/pdf", "labels.pdf");
+
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    const [, reqInit] = fetchMock.mock.calls[0] as [string, RequestInit];
+    const headers = reqInit.headers as Record<string, string>;
+    expect(headers["Authorization"]).toBe("Bearer jwt-download-token");
+    expect(reqInit.credentials).toBe("omit");
   });
 });

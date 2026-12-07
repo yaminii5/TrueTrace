@@ -90,7 +90,9 @@ export async function downloadFileWithAuth(
     fetch(`${API_BASE_URL}${path}`, {
       method: "GET",
       headers,
-      credentials: "include",
+      // Omit cookies so 302 redirects to cross-origin S3/B2/R2 presigned URLs
+      // do not require Access-Control-Allow-Credentials from object storage.
+      credentials: "omit",
     });
 
   let resp = await doFetch();

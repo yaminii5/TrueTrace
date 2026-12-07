@@ -8,6 +8,7 @@ from typing import Protocol
 from urllib.parse import quote
 
 import boto3
+from botocore.config import Config as BotoConfig
 from botocore.exceptions import ClientError
 
 from productensure.core.config import Settings, get_settings
@@ -114,16 +115,25 @@ class LocalDiskStorageProvider:
 
 
 class S3StorageProvider:
-    """S3-compatible object storage adapter for MinIO, Cloudflare R2, and AWS S3."""
+    """S3-compatible object storage adapter for Backblaze B2, MinIO, Cloudflare R2, and AWS S3."""
 
     def __init__(self, settings: Settings) -> None:
         self._settings = settings
+        # Force SigV4, path-style addressing, and deferred checksums so botocore >=1.36
+        # works cleanly with Backblaze B2, Cloudflare R2, and MinIO presigned URLs.
+        boto_cfg = BotoConfig(
+            signature_version="s3v4",
+            s3={"addressing_style": "path"},
+            request_checksum_calculation="when_required",
+            response_checksum_validation="when_required",
+        )
         self._client = boto3.client(
             "s3",
             endpoint_url=settings.s3_endpoint_url or None,
             region_name=settings.s3_region or None,
             aws_access_key_id=settings.s3_access_key_id or None,
             aws_secret_access_key=settings.s3_secret_access_key or None,
+            config=boto_cfg,
         )
 
     def put_pdf(self, key: str, data: bytes) -> None:
@@ -168,9 +178,27 @@ def _cached_local_provider(root_dir: str, jwt_secret: str) -> LocalDiskStoragePr
     return LocalDiskStorageProvider(get_settings())
 
 
+@lru_cache(maxsize=2)
+def _cached_s3_provider(
+    endpoint_url: str,
+    bucket: str,
+    region: str,
+    access_key_id: str,
+    secret_access_key: str,
+) -> S3StorageProvider:
+    del endpoint_url, bucket, region, access_key_id, secret_access_key
+    return S3StorageProvider(get_settings())
+
+
 def get_storage_provider() -> StorageProvider:
     """Return configured StorageProvider matching STORAGE_BACKEND setting."""
     settings = get_settings()
     if settings.storage_backend == "s3":
-        return S3StorageProvider(settings)
+        return _cached_s3_provider(
+            settings.s3_endpoint_url,
+            settings.s3_bucket,
+            settings.s3_region,
+            settings.s3_access_key_id,
+            settings.s3_secret_access_key,
+        )
     return _cached_local_provider(str(settings.resolved_local_storage_dir), settings.jwt_secret)
