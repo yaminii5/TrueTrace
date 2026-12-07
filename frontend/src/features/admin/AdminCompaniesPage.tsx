@@ -64,6 +64,13 @@ export function AdminCompaniesPage() {
   const [clearReason, setClearReason] = useState("");
   const [clearing, setClearing] = useState(false);
 
+  const [showResolveFound, setShowResolveFound] = useState(false);
+  const [rfCompanyId, setRfCompanyId] = useState("");
+  const [rfShipmentId, setRfShipmentId] = useState("");
+  const [rfUnitId, setRfUnitId] = useState("");
+  const [rfReason, setRfReason] = useState("");
+  const [resolvingFound, setResolvingFound] = useState(false);
+
   const [statusModal, setStatusModal] = useState<StatusAction>(null);
 
   const [inspectCompany, setInspectCompany] = useState<AdminCompanyItem | null>(null);
@@ -188,6 +195,37 @@ export function AdminCompaniesPage() {
       setErrorMsg(extractProblemFeedback(err).banner);
     } finally {
       setClearing(false);
+    }
+  }
+
+  async function handleResolveFound(ev: FormEvent) {
+    ev.preventDefault();
+    setResolvingFound(true);
+    setErrorMsg(null);
+    setSuccessMsg(null);
+    try {
+      const res = await apiRequest<{
+        qr_unit_id: string;
+        resolution: string;
+        unit_status: string;
+      }>(
+        `/api/v1/admin/companies/${rfCompanyId.trim()}/shipments/${rfShipmentId.trim()}/items/${rfUnitId.trim()}/resolve-found`,
+        {
+          method: "POST",
+          body: { reason: rfReason.trim() },
+        },
+      );
+      setSuccessMsg(
+        `Resolved missing unit ${res.qr_unit_id} as ${res.resolution} (${res.unit_status} at receiver).`,
+      );
+      setRfShipmentId("");
+      setRfUnitId("");
+      setRfReason("");
+      setShowResolveFound(false);
+    } catch (err) {
+      setErrorMsg(extractProblemFeedback(err).banner);
+    } finally {
+      setResolvingFound(false);
     }
   }
 
@@ -350,6 +388,9 @@ export function AdminCompaniesPage() {
         </div>
         {canMutate && (
           <div className="row-actions">
+            <Button variant="line" onClick={() => setShowResolveFound((v) => !v)}>
+              {showResolveFound ? "Close Resolve Found" : "Resolve Missing Found"}
+            </Button>
             <Button variant="line" onClick={() => setShowClearRejected((v) => !v)}>
               {showClearRejected ? "Close Override" : "Clear Rejected Link"}
             </Button>
@@ -619,6 +660,71 @@ export function AdminCompaniesPage() {
             </div>
             <Button type="submit" variant="gold" disabled={clearing}>
               {clearing ? "Clearing..." : "Clear Rejected Link"}
+            </Button>
+          </form>
+        </Card>
+      )}
+
+      {showResolveFound && canMutate && (
+        <Card className="mt-16">
+          <h3>Resolve Missing Shipment Unit as Found</h3>
+          <p className="muted" style={{ marginBottom: 14 }}>
+            Platform Operations correction: moves a confirmed MISSING shipment unit back into the
+            shipment receiver&apos;s active custody inventory (§9.9).
+          </p>
+          <form onSubmit={handleResolveFound}>
+            <div className="form-grid">
+              <div className="field">
+                <label htmlFor="rf-comp-id">
+                  Party Company ID (Brand, Sender, or Receiver) <span className="req">*</span>
+                </label>
+                <input
+                  id="rf-comp-id"
+                  value={rfCompanyId}
+                  onChange={(e) => setRfCompanyId(e.target.value)}
+                  placeholder="UUID of company in shipment"
+                  required
+                />
+              </div>
+              <div className="field">
+                <label htmlFor="rf-ship-id">
+                  Shipment ID (UUID) <span className="req">*</span>
+                </label>
+                <input
+                  id="rf-ship-id"
+                  value={rfShipmentId}
+                  onChange={(e) => setRfShipmentId(e.target.value)}
+                  placeholder="UUID of shipment"
+                  required
+                />
+              </div>
+              <div className="field">
+                <label htmlFor="rf-unit-id">
+                  Missing QR Unit ID (UUID) <span className="req">*</span>
+                </label>
+                <input
+                  id="rf-unit-id"
+                  value={rfUnitId}
+                  onChange={(e) => setRfUnitId(e.target.value)}
+                  placeholder="UUID of missing qr_unit"
+                  required
+                />
+              </div>
+              <div className="field">
+                <label htmlFor="rf-reason">
+                  Audit Reason <span className="req">*</span>
+                </label>
+                <input
+                  id="rf-reason"
+                  value={rfReason}
+                  onChange={(e) => setRfReason(e.target.value)}
+                  placeholder="Carton located at receiver receiving bay"
+                  required
+                />
+              </div>
+            </div>
+            <Button type="submit" variant="pri" disabled={resolvingFound}>
+              {resolvingFound ? "Resolving..." : "Confirm Resolve Found"}
             </Button>
           </form>
         </Card>

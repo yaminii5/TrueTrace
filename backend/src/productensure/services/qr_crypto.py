@@ -123,3 +123,28 @@ def parse_and_verify_qr_code(
 
     token_hash = hashlib.sha256(token.encode("utf-8")).hexdigest()
     return VerifiedQrCode(key_version=kv, token=token, token_hash=token_hash)
+
+
+def normalize_b2b_qr_input(
+    settings: Settings,
+    raw_code: str,
+) -> tuple[str, VerifiedQrCode | None]:
+    """Normalize B2B QR scan input & enforce exact verify origin for full URLs (§0.6)."""
+    cleaned = raw_code.strip()
+    if not cleaned or len(cleaned) > 200:
+        return cleaned, None
+
+    lowered = cleaned.lower()
+    if "://" in cleaned or lowered.startswith(("http:", "https:")):
+        expected_prefix = f"{settings.public_verify_base_url.rstrip('/')}/v/".lower()
+        if not lowered.startswith(expected_prefix):
+            return cleaned, None
+        compact = cleaned[len(expected_prefix) :].split("?", 1)[0].split("#", 1)[0].strip()
+        verified = parse_and_verify_qr_code(settings, compact)
+        return (compact if verified is not None else cleaned), verified
+
+    verified = parse_and_verify_qr_code(settings, cleaned)
+    if verified is not None:
+        extracted = extract_qr_compact_payload(cleaned)
+        return (extracted if extracted is not None else cleaned), verified
+    return cleaned, None

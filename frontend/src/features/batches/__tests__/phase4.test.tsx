@@ -231,12 +231,18 @@ describe("Phase 4 Batch QR Labels Panel, Non-Reprint Warning & Confirm Printed U
       margin_mm: 10,
     });
 
-    // Polling tick transitions PENDING -> COMPLETED automatically
+    // Polling tick transitions PENDING -> COMPLETED automatically and switches button to Generated
     expect(screen.getByText("PENDING")).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Generating QR Labels..." })).toBeTruthy();
     await act(async () => {
       await new Promise((resolve) => setTimeout(resolve, 2100));
     });
     await waitFor(() => expect(screen.getByText("COMPLETED")).toBeTruthy());
+    expect(screen.getByRole("button", { name: "Generated" })).toBeTruthy();
+    expect(
+      screen.getByText(/Generated 12 QR label\(s\) \(CUSTOM\)\. Click Download PDF below/i),
+    ).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Generate More" })).toBeTruthy();
 
     // Clicking Download PDF opens Non-Reprint Warning Modal WITHOUT fetching /pdf yet
     fireEvent.click(screen.getByRole("button", { name: "Download PDF" }));
@@ -249,7 +255,8 @@ describe("Phase 4 Batch QR Labels Panel, Non-Reprint Warning & Confirm Printed U
     expect(screen.queryByRole("dialog", { name: "Non-Reprint Security Warning" })).toBeNull();
     expect(calledUrls.some((c) => c.url.endsWith("/pdf"))).toBe(false);
 
-    // Acknowledge warning -> executes authorized download
+    // Clicking Confirm Printed BEFORE download opens warning modal highlighting un-downloaded PDF
+    // First test cancelling Confirm Printed leaves PDF intact, then test confirming after download
     fireEvent.click(screen.getByRole("button", { name: "Download PDF" }));
     fireEvent.click(screen.getByRole("button", { name: "Acknowledge & Download PDF" }));
 
@@ -260,8 +267,20 @@ describe("Phase 4 Batch QR Labels Panel, Non-Reprint Warning & Confirm Printed U
     expect(clickSpy).toHaveBeenCalledTimes(1);
     expect(revokeObjectUrlSpy).toHaveBeenCalledTimes(1);
 
-    // Confirm Printed purges PDF and replaces actions with Deleted / Expired
+    // Confirm Printed opens warning modal BEFORE purging PDF
     fireEvent.click(screen.getByRole("button", { name: "Confirm Printed" }));
+    expect(screen.getByRole("dialog", { name: "Confirm Printed Warning" })).toBeTruthy();
+    expect(screen.getByText(/Download Before Confirming Printed/i)).toBeTruthy();
+    expect(calledUrls.some((c) => c.url.endsWith("/confirm-printed"))).toBe(false);
+
+    // Cancelling leaves PDF available
+    fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+    expect(screen.queryByRole("dialog", { name: "Confirm Printed Warning" })).toBeNull();
+    expect(calledUrls.some((c) => c.url.endsWith("/confirm-printed"))).toBe(false);
+
+    // Confirming inside modal purges PDF and replaces actions with Deleted / Expired
+    fireEvent.click(screen.getByRole("button", { name: "Confirm Printed" }));
+    fireEvent.click(screen.getByRole("button", { name: "Confirm & Delete PDF" }));
     await waitFor(() =>
       expect(
         screen.getByText("Confirmed printed and purged QR PDF permanently from object storage."),
@@ -269,6 +288,84 @@ describe("Phase 4 Batch QR Labels Panel, Non-Reprint Warning & Confirm Printed U
     );
     expect(screen.getByText("Deleted / Expired")).toBeTruthy();
     expect(screen.queryByRole("button", { name: "Download PDF" })).toBeNull();
+  });
+
+  it("warns explicitly when Confirm Printed is clicked before downloading the PDF and lets user switch to Download PDF", async () => {
+    const calledUrls: string[] = [];
+    const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = String(input);
+      calledUrls.push(`${init?.method ?? "GET"} ${url}`);
+      if (url.endsWith("/api/v1/auth/refresh")) return jsonResponse({ access_token: "mgr-jwt" });
+      if (url.endsWith("/api/v1/me")) {
+        return jsonResponse({
+          user: { id: "u-mgr", email: "mgr@brand.local", phone: null, platform_role: "NONE" },
+          active_company: {
+            id: "co-mfr",
+            name: "Apex Brand",
+            type: "MANUFACTURER",
+            status: "ACTIVE",
+            role: "MANAGER",
+          },
+        });
+      }
+      if (url.includes("/api/v1/products")) return jsonResponse({ items: [], next_cursor: null });
+      if (url.includes("/api/v1/batches/bat-1/qr-jobs")) {
+        return jsonResponse({
+          items: [
+            {
+              job_id: "job-unprinted",
+              batch_id: "bat-1",
+              status: "COMPLETED",
+              label_format: "A4_4x10",
+              progress: 5,
+              requested_units: 5,
+              failure_reason: null,
+              created_at: "2026-12-03T10:00:00Z",
+              completed_at: "2026-12-03T10:00:04Z",
+              pdf_available: true,
+              pdf_expires_at: "2027-01-02T10:00:04Z",
+            },
+          ],
+          next_cursor: null,
+        });
+      }
+      if (url.includes("/api/v1/batches")) {
+        return jsonResponse({
+          items: [
+            {
+              id: "bat-1",
+              product_id: "prod-1",
+              batch_number: "BAT-UNPRINTED",
+              mfg_date: "2026-11-01",
+              exp_date: "2028-11-01",
+              total_units: 50,
+              generated_units: 5,
+              revoked_at: null,
+              revoked_reason: null,
+              created_at: "2026-12-03T10:00:00Z",
+            },
+          ],
+          next_cursor: null,
+        });
+      }
+      return jsonResponse({}, 404);
+    });
+    vi.stubGlobal("fetch", fetchMock);
+
+    renderWithRoute("/manufacturer/batches");
+    await waitFor(() => expect(screen.getByText("BAT-UNPRINTED")).toBeTruthy());
+    fireEvent.click(screen.getByRole("button", { name: "QR Labels" }));
+    await waitFor(() => expect(screen.getByRole("button", { name: "Confirm Printed" })).toBeTruthy());
+
+    fireEvent.click(screen.getByRole("button", { name: "Confirm Printed" }));
+    expect(screen.getByRole("dialog", { name: "Confirm Printed Warning" })).toBeTruthy();
+    expect(screen.getByText("You Have Not Downloaded This PDF Yet")).toBeTruthy();
+    expect(calledUrls.some((u) => u.includes("confirm-printed"))).toBe(false);
+
+    // Switching straight to Download PDF opens the download security warning modal instead
+    fireEvent.click(screen.getByRole("button", { name: "Download PDF Instead" }));
+    expect(screen.getByRole("dialog", { name: "Non-Reprint Security Warning" })).toBeTruthy();
+    expect(calledUrls.some((u) => u.includes("confirm-printed"))).toBe(false);
   });
 
   it("keeps STAFF read-only on Batch QR panel without generation or download controls", async () => {

@@ -344,7 +344,23 @@ describe("Phase 3 Categories, Products, Batches & Units UI", () => {
         });
       }
       if (url.includes("/api/v1/units")) {
-        return jsonResponse({ items: [], next_cursor: null });
+        return jsonResponse({
+          items: [
+            {
+              id: "unit-1",
+              batch_id: "bat-1",
+              product_id: "prod-1",
+              status: "MANUFACTURED",
+              effective_status: "MANUFACTURED",
+              expired: false,
+              current_holder_id: "co-mfr",
+              current_shipment_id: null,
+              key_version: 1,
+              created_at: "2026-12-03T10:05:00Z",
+            },
+          ],
+          next_cursor: null,
+        });
       }
       return jsonResponse({}, 404);
     });
@@ -371,7 +387,17 @@ describe("Phase 3 Categories, Products, Batches & Units UI", () => {
     fireEvent.click(screen.getByRole("button", { name: /Verify & Inspect/i }));
 
     await waitFor(() => expect(screen.getByText("Unit Inspection")).toBeTruthy());
+    expect(screen.getByRole("dialog", { name: "Unit Inspection Details" })).toBeTruthy();
     expect(screen.getByText(/GENERATE — INIT → MANUFACTURED/)).toBeTruthy();
+
+    fireEvent.click(screen.getByRole("button", { name: "Close" }));
+    expect(screen.queryByRole("dialog", { name: "Unit Inspection Details" })).toBeNull();
+
+    // Open lifecycle history directly from table View History button
+    fireEvent.click(screen.getByRole("button", { name: "View History" }));
+    await waitFor(() =>
+      expect(screen.getByRole("dialog", { name: "Unit Inspection Details" })).toBeTruthy(),
+    );
 
     fireEvent.click(screen.getByRole("button", { name: "Revoke Unit" }));
     fireEvent.change(screen.getByLabelText(/Audit Reason/i), {

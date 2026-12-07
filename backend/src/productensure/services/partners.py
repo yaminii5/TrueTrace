@@ -160,6 +160,14 @@ def list_partners(
     return items, next_cursor
 
 
+def list_authorized_brands(
+    db: Session,
+    ctx: TenantContext,
+) -> list[tuple[uuid.UUID, str]]:
+    """List active brand manufacturers authorizing the active company."""
+    return PartnerRepository.list_authorized_brands(db, ctx)
+
+
 def _resolve_or_create_partner_entity(
     db: Session,
     *,

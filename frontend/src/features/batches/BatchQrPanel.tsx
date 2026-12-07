@@ -64,13 +64,18 @@ export function BatchQrPanel({
   const [marginMm, setMarginMm] = useState("10");
 
   const [submitting, setSubmitting] = useState(false);
+  const [latestJobId, setLatestJobId] = useState<string | null>(null);
   const [feedback, setFeedback] = useState<FormFeedback | null>(null);
   const [successMsg, setSuccessMsg] = useState<string | null>(null);
 
   const [downloadTarget, setDownloadTarget] = useState<QrJobItem | null>(null);
+  const [confirmTarget, setConfirmTarget] = useState<QrJobItem | null>(null);
+  const [downloadedJobIds, setDownloadedJobIds] = useState<Set<string>>(() => new Set());
   const [downloading, setDownloading] = useState(false);
   const [confirmingJobId, setConfirmingJobId] = useState<string | null>(null);
   const prevActiveIdsRef = useRef<Set<string>>(new Set());
+  const latestJobIdRef = useRef<string | null>(null);
+  latestJobIdRef.current = latestJobId;
   const onBatchUpdatedRef = useRef(onBatchUpdated);
   onBatchUpdatedRef.current = onBatchUpdated;
 
@@ -89,6 +94,16 @@ export function BatchQrPanel({
       prevActiveIdsRef.current = nextActive;
       setJobs(res.items);
 
+      const trackedId = latestJobIdRef.current;
+      const trackedJob = trackedId ? res.items.find((j) => j.job_id === trackedId) : undefined;
+      if (trackedJob?.status === "COMPLETED") {
+        setSuccessMsg(
+          `Generated ${trackedJob.requested_units} QR label(s) (${trackedJob.label_format}). Click Download PDF below to save or print.`,
+        );
+      } else if (trackedJob?.status === "FAILED") {
+        setLatestJobId(null);
+      }
+
       if (finishedIds.length > 0) {
         await onBatchUpdatedRef.current();
       }
@@ -102,6 +117,7 @@ export function BatchQrPanel({
   useEffect(() => {
     setFeedback(null);
     setSuccessMsg(null);
+    setLatestJobId(null);
     setLoadingJobs(true);
     prevActiveIdsRef.current = new Set();
     const avail = Math.max(0, batch.total_units - batch.generated_units);
@@ -110,6 +126,10 @@ export function BatchQrPanel({
   }, [batch.id, loadJobs]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const hasActiveJobs = jobs.some((j) => j.status === "PENDING" || j.status === "PROCESSING");
+  const latestJob = latestJobId ? (jobs.find((j) => j.job_id === latestJobId) ?? null) : null;
+  const isLatestGenerating =
+    latestJob !== null && (latestJob.status === "PENDING" || latestJob.status === "PROCESSING");
+  const isLatestGenerated = latestJob?.status === "COMPLETED";
 
   useEffect(() => {
     if (!hasActiveJobs) return;
@@ -148,6 +168,8 @@ export function BatchQrPanel({
         body: payload,
         onCompanySuspended,
       });
+      latestJobIdRef.current = created.job_id;
+      setLatestJobId(created.job_id);
       setSuccessMsg(
         `Queued QR generation job (${created.requested_units} units, ${created.label_format}).`,
       );
@@ -172,14 +194,16 @@ export function BatchQrPanel({
 
   async function executePdfDownload() {
     if (!downloadTarget) return;
+    const targetId = downloadTarget.job_id;
     setDownloading(true);
     setFeedback(null);
     setSuccessMsg(null);
     try {
-      const filename = `qr-labels-${batch.batch_number}-${downloadTarget.job_id.slice(0, 8)}.pdf`;
-      await downloadFileWithAuth(`/api/v1/qr-jobs/${downloadTarget.job_id}/pdf`, filename, {
+      const filename = `qr-labels-${batch.batch_number}-${targetId.slice(0, 8)}.pdf`;
+      await downloadFileWithAuth(`/api/v1/qr-jobs/${targetId}/pdf`, filename, {
         onCompanySuspended,
       });
+      setDownloadedJobIds((prev) => new Set(prev).add(targetId));
       setSuccessMsg(
         `Downloaded signed QR PDF for ${downloadTarget.requested_units} units. Confirm Printed once printing completes to purge it from storage.`,
       );
@@ -193,7 +217,7 @@ export function BatchQrPanel({
     }
   }
 
-  async function handleConfirmPrinted(job: QrJobItem) {
+  async function executeConfirmPrinted(job: QrJobItem) {
     setConfirmingJobId(job.job_id);
     setFeedback(null);
     setSuccessMsg(null);
@@ -209,9 +233,11 @@ export function BatchQrPanel({
       setJobs((prev) =>
         prev.map((row) => (row.job_id === job.job_id ? { ...row, pdf_available: false } : row)),
       );
+      setConfirmTarget(null);
       setSuccessMsg("Confirmed printed and purged QR PDF permanently from object storage.");
     } catch (err) {
       setFeedback(extractProblemFeedback(err));
+      setConfirmTarget(null);
     } finally {
       setConfirmingJobId(null);
     }
@@ -284,7 +310,7 @@ export function BatchQrPanel({
               variant="line"
               size="sm"
               disabled={confirmingJobId === row.job_id}
-              onClick={() => void handleConfirmPrinted(row)}
+              onClick={() => setConfirmTarget(row)}
             >
               {confirmingJobId === row.job_id ? "Purging..." : "Confirm Printed"}
             </Button>
@@ -343,7 +369,10 @@ export function BatchQrPanel({
                   min={1}
                   max={Math.max(1, remainingUnits)}
                   value={requestedUnits}
-                  onChange={(e) => setRequestedUnits(e.target.value)}
+                  onChange={(e) => {
+                    setRequestedUnits(e.target.value);
+                    if (isLatestGenerated) setLatestJobId(null);
+                  }}
                   disabled={remainingUnits <= 0}
                   required
                 />
@@ -359,7 +388,10 @@ export function BatchQrPanel({
                 <select
                   id="qr-format"
                   value={labelFormat}
-                  onChange={(e) => setLabelFormat(e.target.value as LabelFormat)}
+                  onChange={(e) => {
+                    setLabelFormat(e.target.value as LabelFormat);
+                    if (isLatestGenerated) setLatestJobId(null);
+                  }}
                 >
                   <option value="A4_4x10">A4 Sheet (4 × 10 Grid — Default)</option>
                   <option value="THERMAL_50x25">Thermal Roll (50mm × 25mm)</option>
@@ -469,15 +501,35 @@ export function BatchQrPanel({
                   id="qr-show-name"
                   type="checkbox"
                   checked={showProductName}
-                  onChange={(e) => setShowProductName(e.target.checked)}
+                  onChange={(e) => {
+                    setShowProductName(e.target.checked);
+                    if (isLatestGenerated) setLatestJobId(null);
+                  }}
                 />
                 Include short product name below mandatory SKU &amp; Batch Number
               </label>
             </div>
 
-            <Button type="submit" variant="pri" disabled={submitting || remainingUnits <= 0}>
-              {submitting ? "Reserving Units..." : "Generate QR Labels"}
-            </Button>
+            <div className="row-actions">
+              <Button
+                type="submit"
+                variant="pri"
+                disabled={submitting || isLatestGenerating || isLatestGenerated || remainingUnits <= 0}
+              >
+                {submitting
+                  ? "Reserving Units..."
+                  : isLatestGenerating
+                    ? "Generating QR Labels..."
+                    : isLatestGenerated
+                      ? "Generated"
+                      : "Generate QR Labels"}
+              </Button>
+              {isLatestGenerated && remainingUnits > 0 && (
+                <Button variant="line" onClick={() => setLatestJobId(null)}>
+                  Generate More
+                </Button>
+              )}
+            </div>
           </form>
         )
       )}
@@ -513,6 +565,66 @@ export function BatchQrPanel({
               </Button>
               <Button variant="pri" onClick={() => void executePdfDownload()} disabled={downloading}>
                 {downloading ? "Downloading PDF..." : "Acknowledge & Download PDF"}
+              </Button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {confirmTarget && (
+        <div
+          className="modal-backdrop"
+          role="dialog"
+          aria-modal="true"
+          aria-label="Confirm Printed Warning"
+          onClick={(e) => {
+            if (e.target === e.currentTarget && confirmingJobId === null) {
+              setConfirmTarget(null);
+            }
+          }}
+        >
+          <div className="modal-card">
+            <h3>Warning — Download Before Confirming Printed</h3>
+            {!downloadedJobIds.has(confirmTarget.job_id) && (
+              <Callout title="You Have Not Downloaded This PDF Yet" tone="warn">
+                <p>
+                  Download and verify the QR label PDF first before confirming. Raw QR tokens are
+                  not saved in the database and cannot be reprinted once deleted.
+                </p>
+              </Callout>
+            )}
+            <p className="muted" style={{ marginBottom: 16 }}>
+              Confirming deletes the QR PDF for{" "}
+              <strong>{confirmTarget.requested_units} unit(s)</strong> permanently from object
+              storage. Make sure you have already downloaded and printed it.
+            </p>
+            <div className="row-actions" style={{ justifyContent: "flex-end" }}>
+              <Button
+                variant="line"
+                onClick={() => setConfirmTarget(null)}
+                disabled={confirmingJobId === confirmTarget.job_id}
+              >
+                Cancel
+              </Button>
+              <Button
+                variant="pri"
+                onClick={() => {
+                  const target = confirmTarget;
+                  setConfirmTarget(null);
+                  setDownloadTarget(target);
+                }}
+                disabled={confirmingJobId === confirmTarget.job_id}
+              >
+                Download PDF Instead
+              </Button>
+              <Button
+                variant="danger"
+                onClick={() => void executeConfirmPrinted(confirmTarget)}
+                disabled={confirmingJobId === confirmTarget.job_id}
+              >
+                {confirmingJobId === confirmTarget.job_id
+                  ? "Purging..."
+                  : "Confirm & Delete PDF"}
               </Button>
             </div>
           </div>

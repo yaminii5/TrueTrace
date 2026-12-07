@@ -676,6 +676,7 @@ def test_phase4_qr_jobs_end_to_end_concurrent_capacity_and_purge(
                 app_db,
                 storage=get_storage_provider(),
                 now=datetime.now(UTC) + timedelta(days=31),
+                company_id=mfr_a_id,
             )
             app_db.commit()
             assert purged >= 1

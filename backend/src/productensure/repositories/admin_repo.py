@@ -16,7 +16,7 @@ from productensure.models.enums import (
     InventoryStatus,
     PlatformRole,
 )
-from productensure.models.supply_chain import Inventory
+from productensure.models.supply_chain import Inventory, Shipment, ShipmentItem
 from productensure.models.tenancy import Category, Company, CompanyMember, PartnerBrandLink
 
 
@@ -200,5 +200,66 @@ class AdminRepository:
                 Inventory.qr_unit_id == unit_id,
                 Inventory.status == InventoryStatus.ACTIVE,
             )
+            .with_for_update()
+        ).scalar_one_or_none()
+
+    @staticmethod
+    def get_company_shipment(
+        db: Session,
+        *,
+        company_id: uuid.UUID,
+        shipment_id: uuid.UUID,
+        for_update: bool = False,
+    ) -> Shipment | None:
+        stmt = select(Shipment).where(
+            Shipment.id == shipment_id,
+            or_(
+                Shipment.brand_company_id == company_id,
+                Shipment.sender_company_id == company_id,
+                Shipment.receiver_company_id == company_id,
+            ),
+        )
+        if for_update:
+            stmt = stmt.with_for_update()
+        return db.execute(stmt).scalar_one_or_none()
+
+    @staticmethod
+    def get_shipment_item(
+        db: Session,
+        *,
+        shipment_id: uuid.UUID,
+        unit_id: uuid.UUID,
+        for_update: bool = False,
+    ) -> ShipmentItem | None:
+        stmt = select(ShipmentItem).where(
+            ShipmentItem.shipment_id == shipment_id,
+            ShipmentItem.qr_unit_id == unit_id,
+        )
+        if for_update:
+            stmt = stmt.with_for_update()
+        return db.execute(stmt).scalar_one_or_none()
+
+    @staticmethod
+    def get_unit_by_id(
+        db: Session,
+        *,
+        unit_id: uuid.UUID,
+        for_update: bool = False,
+    ) -> QrUnit | None:
+        stmt = select(QrUnit).where(QrUnit.id == unit_id)
+        if for_update:
+            stmt = stmt.with_for_update()
+        return db.execute(stmt).scalar_one_or_none()
+
+    @staticmethod
+    def get_inventory_for_company_unit(
+        db: Session,
+        *,
+        company_id: uuid.UUID,
+        unit_id: uuid.UUID,
+    ) -> Inventory | None:
+        return db.execute(
+            select(Inventory)
+            .where(Inventory.company_id == company_id, Inventory.qr_unit_id == unit_id)
             .with_for_update()
         ).scalar_one_or_none()

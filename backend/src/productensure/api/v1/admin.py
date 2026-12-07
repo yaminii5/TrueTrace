@@ -28,6 +28,7 @@ from productensure.schemas.admin import (
 )
 from productensure.schemas.catalog import UnitDetailResponse, UnitResponse
 from productensure.schemas.common import CategoryResponse, PageResponse
+from productensure.schemas.custody import ResolveMissingResponse
 from productensure.services.admin import (
     clear_rejected_partner_link_admin,
     create_category_admin,
@@ -40,6 +41,7 @@ from productensure.services.admin import (
     list_categories_admin,
     list_companies_admin,
     list_staff_admin,
+    resolve_missing_found_admin,
     revoke_company_unit_admin,
     set_company_status_admin,
     update_category_admin,
@@ -532,6 +534,43 @@ async def admin_revoke_company_unit(
             reason=body.reason,
         )
         return 200, unit.model_dump(mode="json")
+
+    return await execute_idempotent(
+        request,
+        db,
+        user_id=actor.user_id,
+        company_id=None,
+        idempotency_key_header=idempotency_key,
+        action=_action,
+    )
+
+
+@router.post(
+    "/companies/{company_id}/shipments/{shipment_id}/items/{qr_unit_id}/resolve-found",
+    response_model=ResolveMissingResponse,
+)
+async def admin_resolve_missing_found(
+    company_id: uuid.UUID,
+    shipment_id: uuid.UUID,
+    qr_unit_id: uuid.UUID,
+    body: AdminReasonRequest,
+    request: Request,
+    actor: OpsAdmin,
+    db: Annotated[Session, Depends(get_db)],
+    idempotency_key: Annotated[str | None, Header(alias="Idempotency-Key")] = None,
+) -> Response:
+    """Resolve a `MISSING` shipment unit as found at receiver (`Ops` only) [I] (§9.9)."""
+
+    def _action() -> tuple[int, dict[str, object]]:
+        res = resolve_missing_found_admin(
+            db,
+            actor,
+            company_id=company_id,
+            shipment_id=shipment_id,
+            unit_id=qr_unit_id,
+            reason=body.reason,
+        )
+        return 200, res.model_dump(mode="json")
 
     return await execute_idempotent(
         request,

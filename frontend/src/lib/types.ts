@@ -98,6 +98,11 @@ export interface PartnerLinkItem {
   dev_invite_url?: string | null;
 }
 
+export interface AuthorizedBrandItem {
+  brand_company_id: string;
+  brand_name: string;
+}
+
 export interface PartnerInviteResponse {
   id: string;
   invite_url: string;
@@ -275,4 +280,135 @@ export interface QrJobItem {
   completed_at: string | null;
   pdf_available: boolean;
   pdf_expires_at: string | null;
+}
+
+export type ShipmentStatus =
+  | "DISPATCHED"
+  | "RECEIVED"
+  | "RECEIVED_WITH_DISCREPANCY"
+  | "CANCELLED";
+export type ShipmentItemStatus = "PENDING" | "ACCEPTED" | "MISSING";
+export type MissingResolution = "FOUND" | "LOST";
+export type RejectionReason =
+  | "INVALID_CODE"
+  | "ALREADY_IN_SHIPMENT"
+  | "WRONG_STATUS"
+  | "FOREIGN_UNIT"
+  | "ALREADY_HELD";
+export type InventoryStatus = "ACTIVE" | "INACTIVE";
+
+export interface Stock360Response {
+  brand_company_id: string;
+  total_units: number;
+  manufactured: number;
+  in_transit: number;
+  at_distributor: number;
+  at_supplier: number;
+  at_dealer: number;
+  at_retailer: number;
+  sold: number;
+  missing: number;
+  revoked: number;
+}
+
+export interface ShipmentParty {
+  id: string;
+  name: string;
+  type: CompanyType;
+}
+
+export interface ShipmentRecord {
+  id: string;
+  brand: ShipmentParty;
+  sender: ShipmentParty;
+  receiver: ShipmentParty;
+  status: ShipmentStatus;
+  expected_qty: number;
+  accepted_qty: number;
+  missing_qty: number;
+  dispatched_at: string;
+  dispatched_by: string;
+  accepted_at: string | null;
+  accepted_by: string | null;
+  cancelled_at: string | null;
+  created_at: string;
+}
+
+export interface ShipmentItemRow {
+  qr_unit_id: string;
+  status: ShipmentItemStatus;
+  resolution?: MissingResolution | null;
+  resolved_at?: string | null;
+  resolved_by?: string | null;
+}
+
+export interface ShipmentDetailRecord extends ShipmentRecord {
+  items: ShipmentItemRow[];
+}
+
+export interface AcceptShipmentResponse {
+  shipment: ShipmentRecord;
+  summary: {
+    accepted: number;
+    missing: number;
+    rejected: number;
+  };
+  items: Array<{ qr_unit_id: string; status: ShipmentItemStatus }>;
+  rejected: Array<{ index: number; reason: RejectionReason }>;
+}
+
+export interface ResolveMissingResponse {
+  qr_unit_id: string;
+  resolution: MissingResolution;
+  unit_status: UnitStatus;
+}
+
+export interface ShipmentRejectionItem {
+  id: string;
+  reason: RejectionReason;
+  scanned_by: string;
+  qr_unit_id: string | null;
+  created_at: string;
+}
+
+export interface InventoryItem {
+  id: string;
+  qr_unit_id: string;
+  brand: { id: string; name: string };
+  batch: { id: string; batch_number: string; exp_date: string };
+  product: { id: string; name: string; sku: string; pack_size: string | null };
+  status: InventoryStatus;
+  created_at: string;
+}
+
+export interface InventorySummaryItem {
+  brand_id: string;
+  brand_name: string;
+  batch_id: string;
+  batch_number: string;
+  product_id: string;
+  product_sku: string;
+  product_name: string;
+  pack_size: string | null;
+  exp_date: string;
+  available_qty: number;
+  reserved_qty: number;
+  total_qty: number;
+}
+
+export interface SaleRecord {
+  id: string;
+  qr_unit_id: string;
+  sold_by: string;
+  sold_by_email: string | null;
+  sold_at: string;
+  brand: { id: string; name: string };
+  batch: { id: string; batch_number: string; exp_date: string };
+  product: {
+    id: string;
+    name: string;
+    sku: string;
+    pack_size: string | null;
+    mrp: string;
+  };
 }

@@ -4,7 +4,14 @@ import { Badge, Callout, Card, ChainStrip, KPICard } from "../../components/ui";
 import { apiRequest } from "../../lib/api";
 import { TIER_LABELS, type CompanyType } from "../../lib/format";
 import { extractProblemFeedback } from "../../lib/formErrors";
-import type { CompanyRole, CompanyStatus } from "../../lib/types";
+import type {
+  CompanyRole,
+  CompanyStatus,
+  InventorySummaryItem,
+  PageResponse,
+  ShipmentRecord,
+  Stock360Response,
+} from "../../lib/types";
 import { useAuth } from "../auth/AuthContext";
 import { PortalLayout } from "./PortalLayout";
 
@@ -23,7 +30,12 @@ interface CurrentCompanyDetail {
 export function TierHomePage() {
   const { me, notifyCompanySuspended } = useAuth();
   const [detail, setDetail] = useState<CurrentCompanyDetail | null>(null);
+  const [stock360, setStock360] = useState<Stock360Response | null>(null);
+  const [invSummary, setInvSummary] = useState<InventorySummaryItem[]>([]);
+  const [incomingShipments, setIncomingShipments] = useState<ShipmentRecord[]>([]);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+
+  const company = me?.active_company;
 
   useEffect(() => {
     let active = true;
@@ -42,7 +54,44 @@ export function TierHomePage() {
     };
   }, [notifyCompanySuspended]);
 
-  const company = me?.active_company;
+  useEffect(() => {
+    if (!company) return;
+    let active = true;
+    (async () => {
+      if (company.type === "MANUFACTURER") {
+        try {
+          const s360 = await apiRequest<Stock360Response>("/api/v1/stock-360", {
+            onCompanySuspended: notifyCompanySuspended,
+          });
+          if (active) setStock360(s360);
+        } catch {
+          // Optional live KPIs should not block Overview if unavailable
+        }
+      } else {
+        try {
+          const [invRes, shipRes] = await Promise.all([
+            apiRequest<PageResponse<InventorySummaryItem>>("/api/v1/inventory/summary?limit=50", {
+              onCompanySuspended: notifyCompanySuspended,
+            }),
+            apiRequest<PageResponse<ShipmentRecord>>(
+              "/api/v1/shipments?direction=incoming&status=DISPATCHED&limit=25",
+              { onCompanySuspended: notifyCompanySuspended },
+            ),
+          ]);
+          if (active) {
+            setInvSummary(invRes.items);
+            setIncomingShipments(shipRes.items);
+          }
+        } catch {
+          // Optional live KPIs should not block Overview if unavailable
+        }
+      }
+    })();
+    return () => {
+      active = false;
+    };
+  }, [company, notifyCompanySuspended]);
+
   if (!company) return null;
 
   const partnerRoute =
@@ -51,6 +100,9 @@ export function TierHomePage() {
       : company.type === "RETAILER"
         ? null
         : "/custody/partners";
+
+  const availableUnits = invSummary.reduce((sum, item) => sum + item.available_qty, 0);
+  const inTransitOut = invSummary.reduce((sum, item) => sum + item.reserved_qty, 0);
 
   return (
     <PortalLayout
@@ -68,16 +120,51 @@ export function TierHomePage() {
         <div className="row-actions">
           {company.type === "MANUFACTURER" && (
             <>
-              <Link to="/manufacturer/products" className="btn btn-pri">
+              <Link to="/manufacturer/stock-360" className="btn btn-pri">
+                Stock 360°
+              </Link>
+              <Link to="/manufacturer/shipments" className="btn btn-gold">
+                Shipments & Dispatch
+              </Link>
+              <Link to="/manufacturer/products" className="btn btn-line">
                 Products
               </Link>
-              <Link to="/manufacturer/batches" className="btn btn-gold">
+              <Link to="/manufacturer/batches" className="btn btn-line">
                 Batches
               </Link>
             </>
           )}
+          {company.type !== "MANUFACTURER" && company.type !== "RETAILER" && (
+            <>
+              <Link to="/custody/dispatch" className="btn btn-pri">
+                Dispatch Shipment
+              </Link>
+              <Link to="/custody/shipments" className="btn btn-gold">
+                Shipments
+              </Link>
+              <Link to="/custody/inventory" className="btn btn-line">
+                Inventory
+              </Link>
+            </>
+          )}
+          {company.type === "RETAILER" && (
+            <>
+              <Link to="/retailer/pos" className="btn btn-pri">
+                POS Scan-to-Sell
+              </Link>
+              <Link to="/retailer/sales" className="btn btn-gold">
+                Sales History
+              </Link>
+              <Link to="/retailer/shipments" className="btn btn-line">
+                Incoming Shipments
+              </Link>
+              <Link to="/retailer/inventory" className="btn btn-line">
+                Inventory
+              </Link>
+            </>
+          )}
           {partnerRoute && (
-            <Link to={partnerRoute} className={company.type === "MANUFACTURER" ? "btn btn-line" : "btn btn-pri"}>
+            <Link to={partnerRoute} className="btn btn-line">
               Manage Partners
             </Link>
           )}
@@ -102,7 +189,21 @@ export function TierHomePage() {
           value={detail?.status ?? company.status}
           accent={company.status === "ACTIVE" ? "green" : "red"}
         />
-        <KPICard label="Access Role" value={company.role} accent="blue" />
+        <KPICard
+          label={
+            company.type === "MANUFACTURER"
+              ? "Brand Tracked Units"
+              : "Pending Incoming Shipments"
+          }
+          value={
+            company.type === "MANUFACTURER"
+              ? (stock360 ? stock360.total_units : company.role)
+              : incomingShipments.length > 0 || invSummary.length > 0
+                ? `${incomingShipments.length} (${availableUnits} held / ${inTransitOut} out)`
+                : company.role
+          }
+          accent="blue"
+        />
       </div>
 
       <Card className="mb-20">
@@ -135,8 +236,28 @@ export function TierHomePage() {
       </Card>
 
       <Card>
-        <h3 style={{ marginBottom: 10 }}>Canonical Custody Track</h3>
-        <ChainStrip counts={{}} />
+        <div className="flex-between" style={{ marginBottom: 10 }}>
+          <h3>Canonical Custody Track</h3>
+          {stock360 && (
+            <Link to="/manufacturer/stock-360" className="btn btn-line btn-sm">
+              Open Full Stock 360°
+            </Link>
+          )}
+        </div>
+        <ChainStrip
+          counts={
+            stock360
+              ? {
+                  manufacturer: stock360.manufactured,
+                  distributor: stock360.at_distributor,
+                  supplier: stock360.at_supplier,
+                  dealer: stock360.at_dealer,
+                  retailer: stock360.at_retailer,
+                  customer: stock360.sold,
+                }
+              : {}
+          }
+        />
       </Card>
     </PortalLayout>
   );

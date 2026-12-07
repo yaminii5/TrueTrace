@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState, type FormEvent } from "react";
-import { useSearchParams } from "react-router-dom";
+import { Link, useSearchParams } from "react-router-dom";
 import {
   Badge,
   Button,
@@ -34,6 +34,7 @@ export function UnitsPage() {
 
   const [lookupCode, setLookupCode] = useState("");
   const [lookingUp, setLookingUp] = useState(false);
+  const [loadingUnitId, setLoadingUnitId] = useState<string | null>(null);
   const [selectedUnit, setSelectedUnit] = useState<UnitDetailItem | null>(null);
   const [revokeModalOpen, setRevokeModalOpen] = useState(false);
 
@@ -65,8 +66,20 @@ export function UnitsPage() {
     void loadUnits();
   }, [loadUnits]);
 
+  useEffect(() => {
+    if (!selectedUnit) return;
+    const onKeyDown = (ev: KeyboardEvent) => {
+      if (ev.key === "Escape" && !revokeModalOpen) {
+        setSelectedUnit(null);
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [selectedUnit, revokeModalOpen]);
+
   async function openUnitDetail(unitId: string) {
     setFeedback(null);
+    setLoadingUnitId(unitId);
     try {
       const detail = await apiRequest<UnitDetailItem>(`/api/v1/units/${unitId}`, {
         onCompanySuspended: notifyCompanySuspended,
@@ -74,6 +87,8 @@ export function UnitsPage() {
       setSelectedUnit(detail);
     } catch (err) {
       setFeedback(extractProblemFeedback(err));
+    } finally {
+      setLoadingUnitId(null);
     }
   }
 
@@ -146,8 +161,13 @@ export function UnitsPage() {
       key: "actions",
       header: "Inspect",
       render: (row) => (
-        <Button variant="line" size="sm" onClick={() => void openUnitDetail(row.id)}>
-          View History
+        <Button
+          variant="line"
+          size="sm"
+          disabled={loadingUnitId === row.id}
+          onClick={() => void openUnitDetail(row.id)}
+        >
+          {loadingUnitId === row.id ? "Loading..." : "View History"}
         </Button>
       ),
     },
@@ -163,10 +183,22 @@ export function UnitsPage() {
           <h1>{isManufacturer ? "Serialized QR Units" : "Currently Held Units"}</h1>
           <p>
             {isManufacturer
-              ? "Inspect unit status, verify scanned QR payloads, trace lifecycle events, or revoke damaged/recalled units."
+              ? "Inspect unit status, verify scanned QR payloads, trace lifecycle events, or revoke damaged/recalled units. Printable QR PDFs live under Batches → QR Labels (raw tokens are never stored in the database)."
               : "Inspect units currently in your company's active custody and verify scanned QR payloads."}
           </p>
         </div>
+        {isManufacturer && (
+          <Link
+            to={
+              filterBatchId.trim()
+                ? `/manufacturer/batches?qr_batch=${encodeURIComponent(filterBatchId.trim())}`
+                : "/manufacturer/batches"
+            }
+            className="btn btn-line"
+          >
+            Open Batch QR Labels
+          </Link>
+        )}
       </div>
 
       {feedback && (
@@ -204,12 +236,25 @@ export function UnitsPage() {
       </Card>
 
       {selectedUnit && (
-        <UnitDetailCard
-          unit={selectedUnit}
-          canRevoke={canRevoke}
-          onRevoke={() => setRevokeModalOpen(true)}
-          onClose={() => setSelectedUnit(null)}
-        />
+        <div
+          className="modal-backdrop"
+          role="dialog"
+          aria-modal="true"
+          aria-label="Unit Inspection Details"
+          style={{ zIndex: 55 }}
+          onClick={(e) => {
+            if (e.target === e.currentTarget) setSelectedUnit(null);
+          }}
+        >
+          <div style={{ width: "100%", maxWidth: 760, maxHeight: "88vh", overflowY: "auto" }}>
+            <UnitDetailCard
+              unit={selectedUnit}
+              canRevoke={canRevoke}
+              onRevoke={() => setRevokeModalOpen(true)}
+              onClose={() => setSelectedUnit(null)}
+            />
+          </div>
+        </div>
       )}
 
       <Card flush>
