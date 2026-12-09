@@ -1,5 +1,6 @@
 import { useState, type ReactNode } from "react";
 import { NavLink } from "react-router-dom";
+import { DevQrScannerWidget } from "./DevQrScannerWidget";
 
 export interface NavGroup {
   label: string;
@@ -133,6 +134,7 @@ export function AppShell({
           <span>Manufacturer → Distributor → Supplier → Dealer → Retailer</span>
         </footer>
       </div>
+      <DevQrScannerWidget />
     </div>
   );
 }
