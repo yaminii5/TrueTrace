@@ -41,6 +41,7 @@ from productensure.services.auth import (
     REFRESH_COOKIE_NAME,
     LoginOutcome,
     clear_refresh_cookie,
+    load_user_memberships,
     login_with_password,
     logout_session,
     refresh_access_session,
@@ -286,8 +287,9 @@ def auth_password_reset(
 @root_auth_router.get("/me", response_model=MeResponse)
 def get_me(
     actor: Annotated[AuthenticatedActor, Depends(get_current_user)],
+    db: Annotated[Session, Depends(get_db)],
 ) -> MeResponse:
-    """Return authenticated user & optional active company summary (allowed if suspended, §1.9)."""
+    """Return authenticated user, memberships & optional active company summary (allowed if suspended, §1.9)."""
     active_company: ActiveCompanySummary | None = None
     if (
         actor.company_id is not None
@@ -303,6 +305,7 @@ def get_me(
             status=actor.company_status,
             role=actor.company_role,
         )
+    memberships = load_user_memberships(db, actor.user_id)
     return MeResponse(
         user=UserSummary(
             id=actor.user_id,
@@ -311,6 +314,15 @@ def get_me(
             platform_role=actor.platform_role,
         ),
         active_company=active_company,
+        memberships=[
+            MembershipItem(
+                company_id=m.company_id,
+                company_name=m.company_name,
+                company_type=m.company_type,
+                role=m.role,
+            )
+            for m in memberships
+        ],
     )
 
 
@@ -342,6 +354,7 @@ def get_current_company(
         primary_category_id=company.primary_category_id,
         city=company.city,
         state=company.state,
+        country=company.country,
         status=company.status,
         my_role=actor.company_role,
     )

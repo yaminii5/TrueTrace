@@ -44,6 +44,9 @@ from productensure.schemas.custody import (
     AcceptShipmentItemResult,
     AcceptShipmentResponse,
     AcceptSummaryResponse,
+    CustodyBatchOption,
+    CustodyTrackResponse,
+    InTransitLeg,
     InventoryBatchInfo,
     InventoryBrandInfo,
     InventoryItemResponse,
@@ -56,6 +59,7 @@ from productensure.schemas.custody import (
     ShipmentParty,
     ShipmentRejectionResponse,
     ShipmentResponse,
+    StageBatchProgress,
     Stock360Response,
 )
 from productensure.services.audit import record_audit_log
@@ -147,6 +151,18 @@ def get_stock_360(
         elif status == UnitStatus.MISSING:
             counts["missing"] += qty
 
+    raw_legs = CustodyRepository.get_in_transit_legs(
+        db,
+        brand_company_id=ctx.company_id,
+        product_id=product_id,
+        batch_id=batch_id,
+    )
+    brand_batch_agg = CustodyRepository.get_brand_stage_batch_aggregates(
+        db,
+        ctx,
+        product_id=product_id,
+        batch_id=batch_id,
+    )
     total = sum(counts.values())
     return Stock360Response(
         brand_company_id=ctx.company_id,
@@ -160,6 +176,274 @@ def get_stock_360(
         sold=counts["sold"],
         missing=counts["missing"],
         revoked=counts["revoked"],
+        in_transit_legs=_to_in_transit_legs(raw_legs),
+        stage_batches=_build_brand_stage_batches(brand_batch_agg),
+    )
+
+
+_TIER_FIELD_MAP: dict[CompanyType, str] = {
+    CompanyType.MANUFACTURER: "manufacturer",
+    CompanyType.DISTRIBUTOR: "distributor",
+    CompanyType.SUPPLIER: "supplier",
+    CompanyType.DEALER: "dealer",
+    CompanyType.RETAILER: "retailer",
+}
+
+
+def _to_in_transit_legs(
+    rows: list[tuple[CompanyType, CompanyType, int]],
+) -> list[InTransitLeg]:
+    """Convert `(sender_type, receiver_type, qty)` rows into `InTransitLeg` models."""
+    legs: list[InTransitLeg] = []
+    for sender_type, receiver_type, qty in rows:
+        from_tier = _TIER_FIELD_MAP.get(sender_type)
+        to_tier = _TIER_FIELD_MAP.get(receiver_type)
+        if from_tier is not None and to_tier is not None and qty > 0:
+            legs.append(InTransitLeg(from_tier=from_tier, to_tier=to_tier, quantity=qty))
+    return legs
+
+
+_STAGE_ORDER: tuple[str, ...] = (
+    "manufacturer",
+    "distributor",
+    "supplier",
+    "dealer",
+    "retailer",
+    "customer",
+)
+
+
+def _build_brand_stage_batches(agg: dict[str, object]) -> list[StageBatchProgress]:
+    """Build per-stage, per-batch dispatched/total progress for a brand."""
+    batches: list[tuple[uuid.UUID, str, int]] = agg.get("batches", [])  # type: ignore[assignment]
+    ship_rows: list[tuple[CompanyType, CompanyType, ShipmentStatus, uuid.UUID, str, int]] = agg.get(
+        "shipment_rows", []
+    )  # type: ignore[assignment]
+    sale_rows: list[tuple[uuid.UUID, str, int]] = agg.get("sale_rows", [])  # type: ignore[assignment]
+
+    batch_numbers: dict[uuid.UUID, str] = {bid: bnum for bid, bnum, _ in batches}
+    batch_totals: dict[uuid.UUID, int] = {bid: total for bid, _, total in batches}
+    sold_by_batch: dict[uuid.UUID, int] = {}
+    for bid, bnum, qty in sale_rows:
+        batch_numbers.setdefault(bid, bnum)
+        sold_by_batch[bid] = sold_by_batch.get(bid, 0) + qty
+
+    accepted_statuses = (ShipmentStatus.RECEIVED, ShipmentStatus.RECEIVED_WITH_DISCREPANCY)
+    received_by_stage_batch: dict[tuple[str, uuid.UUID], int] = {}
+    dispatched_by_stage_batch: dict[tuple[str, uuid.UUID], int] = {}
+
+    for sender_type, receiver_type, status, bid, bnum, qty in ship_rows:
+        batch_numbers.setdefault(bid, bnum)
+        sender_stage = _TIER_FIELD_MAP.get(sender_type)
+        receiver_stage = _TIER_FIELD_MAP.get(receiver_type)
+        if sender_stage is not None:
+            dispatched_by_stage_batch[(sender_stage, bid)] = (
+                dispatched_by_stage_batch.get((sender_stage, bid), 0) + qty
+            )
+        if receiver_stage is not None and status in accepted_statuses:
+            received_by_stage_batch[(receiver_stage, bid)] = (
+                received_by_stage_batch.get((receiver_stage, bid), 0) + qty
+            )
+
+    result: list[StageBatchProgress] = []
+    ordered_batch_ids = [bid for bid, _, _ in batches] + [
+        bid for bid in batch_numbers if bid not in batch_totals
+    ]
+    for stage in _STAGE_ORDER:
+        for bid in ordered_batch_ids:
+            bnum = batch_numbers[bid]
+            if stage == "manufacturer":
+                total_u = batch_totals.get(bid, 0)
+                disp_u = dispatched_by_stage_batch.get(("manufacturer", bid), 0)
+            elif stage == "customer":
+                sold_u = sold_by_batch.get(bid, 0)
+                total_u = sold_u
+                disp_u = sold_u
+            elif stage == "retailer":
+                total_u = received_by_stage_batch.get(("retailer", bid), 0)
+                disp_u = sold_by_batch.get(bid, 0)
+            else:
+                total_u = received_by_stage_batch.get((stage, bid), 0)
+                disp_u = dispatched_by_stage_batch.get((stage, bid), 0)
+
+            if total_u > 0 or disp_u > 0:
+                result.append(
+                    StageBatchProgress(
+                        stage=stage,
+                        batch_id=bid,
+                        batch_number=bnum,
+                        dispatched_units=disp_u,
+                        total_units=total_u,
+                    )
+                )
+    return result
+
+
+def _build_holder_stage_batches(
+    ctx: TenantContext,
+    agg: dict[str, object],
+) -> list[StageBatchProgress]:
+    """Build tenant-scoped per-stage, per-batch dispatched/total progress."""
+    held_rows: list[tuple[uuid.UUID, str, int]] = agg.get("held_rows", [])  # type: ignore[assignment]
+    incoming_rows: list[tuple[CompanyType, uuid.UUID, str, int]] = agg.get(
+        "incoming_rows", []
+    )  # type: ignore[assignment]
+    outgoing_rows: list[tuple[CompanyType, ShipmentStatus, uuid.UUID, str, int]] = agg.get(
+        "outgoing_rows", []
+    )  # type: ignore[assignment]
+    sale_rows: list[tuple[uuid.UUID, str, int]] = agg.get("sale_rows", [])  # type: ignore[assignment]
+
+    own_stage = _TIER_FIELD_MAP.get(ctx.company_type)
+    accepted_statuses = (ShipmentStatus.RECEIVED, ShipmentStatus.RECEIVED_WITH_DISCREPANCY)
+
+    batch_numbers: dict[uuid.UUID, str] = {}
+    totals: dict[tuple[str, uuid.UUID], int] = {}
+    dispatched: dict[tuple[str, uuid.UUID], int] = {}
+    held_by_batch: dict[uuid.UUID, int] = {}
+    outgoing_total_by_batch: dict[uuid.UUID, int] = {}
+
+    for bid, bnum, qty in held_rows:
+        batch_numbers[bid] = bnum
+        held_by_batch[bid] = held_by_batch.get(bid, 0) + qty
+
+    for sender_type, bid, bnum, qty in incoming_rows:
+        batch_numbers.setdefault(bid, bnum)
+        sender_stage = _TIER_FIELD_MAP.get(sender_type)
+        if sender_stage is not None:
+            totals[(sender_stage, bid)] = totals.get((sender_stage, bid), 0) + qty
+            dispatched[(sender_stage, bid)] = dispatched.get((sender_stage, bid), 0) + qty
+        if own_stage is not None:
+            totals[(own_stage, bid)] = totals.get((own_stage, bid), 0) + qty
+
+    for receiver_type, status, bid, bnum, qty in outgoing_rows:
+        batch_numbers.setdefault(bid, bnum)
+        outgoing_total_by_batch[bid] = outgoing_total_by_batch.get(bid, 0) + qty
+        if own_stage is not None:
+            dispatched[(own_stage, bid)] = dispatched.get((own_stage, bid), 0) + qty
+        if status in accepted_statuses:
+            receiver_stage = _TIER_FIELD_MAP.get(receiver_type)
+            if receiver_stage is not None:
+                totals[(receiver_stage, bid)] = totals.get((receiver_stage, bid), 0) + qty
+
+    if ctx.company_type == CompanyType.RETAILER:
+        for bid, bnum, qty in sale_rows:
+            batch_numbers.setdefault(bid, bnum)
+            outgoing_total_by_batch[bid] = outgoing_total_by_batch.get(bid, 0) + qty
+            if own_stage is not None:
+                dispatched[(own_stage, bid)] = dispatched.get((own_stage, bid), 0) + qty
+            totals[("customer", bid)] = totals.get(("customer", bid), 0) + qty
+            dispatched[("customer", bid)] = dispatched.get(("customer", bid), 0) + qty
+
+    if own_stage is not None:
+        for bid in batch_numbers:
+            min_total = held_by_batch.get(bid, 0) + outgoing_total_by_batch.get(bid, 0)
+            if min_total > totals.get((own_stage, bid), 0):
+                totals[(own_stage, bid)] = min_total
+
+    result: list[StageBatchProgress] = []
+    for stage in _STAGE_ORDER:
+        for bid, bnum in batch_numbers.items():
+            total_u = totals.get((stage, bid), 0)
+            disp_u = dispatched.get((stage, bid), 0)
+            if total_u > 0 or disp_u > 0:
+                result.append(
+                    StageBatchProgress(
+                        stage=stage,
+                        batch_id=bid,
+                        batch_number=bnum,
+                        dispatched_units=disp_u,
+                        total_units=total_u,
+                    )
+                )
+    return result
+
+
+def get_custody_track(
+    db: Session,
+    ctx: TenantContext,
+    *,
+    batch_id: uuid.UUID | None = None,
+    all_batches: bool = False,
+) -> CustodyTrackResponse:
+    """Compute live tenant-scoped canonical custody track counts for any supply chain tier."""
+    batch_rows, latest_batch_id = CustodyRepository.get_custody_track_batches(db, ctx)
+    batches = [CustodyBatchOption(batch_id=bid, batch_number=bnum) for bid, bnum in batch_rows]
+    effective_batch_id = (
+        None if all_batches else (batch_id if batch_id is not None else latest_batch_id)
+    )
+
+    if ctx.company_type == CompanyType.MANUFACTURER:
+        s360 = get_stock_360(db, ctx, product_id=None, batch_id=effective_batch_id)
+        return CustodyTrackResponse(
+            company_id=ctx.company_id,
+            company_type=ctx.company_type,
+            manufacturer=s360.manufactured,
+            distributor=s360.at_distributor,
+            supplier=s360.at_supplier,
+            dealer=s360.at_dealer,
+            retailer=s360.at_retailer,
+            customer=s360.sold,
+            in_transit=s360.in_transit,
+            total_units=s360.total_units,
+            selected_batch_id=effective_batch_id,
+            batches=batches,
+            in_transit_legs=s360.in_transit_legs,
+            stage_batches=s360.stage_batches,
+        )
+
+    agg = CustodyRepository.get_holder_custody_track_aggregates(
+        db, ctx, batch_id=effective_batch_id
+    )
+    tier_counts: dict[str, int] = {
+        "manufacturer": 0,
+        "distributor": 0,
+        "supplier": 0,
+        "dealer": 0,
+        "retailer": 0,
+    }
+    incoming_rows: list[tuple[CompanyType, int]] = agg["incoming_by_sender"]  # type: ignore[assignment]
+    outgoing_rows: list[tuple[CompanyType, int]] = agg["outgoing_by_receiver"]  # type: ignore[assignment]
+    held_qty = int(agg["held_qty"])  # type: ignore[arg-type]
+    in_transit_qty = int(agg["in_transit_qty"])  # type: ignore[arg-type]
+    sold_qty = int(agg["sold_qty"])  # type: ignore[arg-type]
+
+    for sender_type, qty in incoming_rows:
+        field = _TIER_FIELD_MAP.get(sender_type)
+        if field is not None:
+            tier_counts[field] += qty
+
+    for receiver_type, qty in outgoing_rows:
+        field = _TIER_FIELD_MAP.get(receiver_type)
+        if field is not None:
+            tier_counts[field] += qty
+
+    own_field = _TIER_FIELD_MAP.get(ctx.company_type)
+    if own_field is not None:
+        tier_counts[own_field] = held_qty
+
+    customer_qty = sold_qty if ctx.company_type == CompanyType.RETAILER else 0
+    outgoing_total = sum(qty for _, qty in outgoing_rows)
+    total_units = held_qty + outgoing_total + customer_qty
+    raw_legs: list[tuple[CompanyType, CompanyType, int]] = agg.get("in_transit_legs", [])  # type: ignore[assignment]
+    holder_batch_agg = CustodyRepository.get_holder_stage_batch_aggregates(
+        db, ctx, batch_id=effective_batch_id
+    )
+
+    return CustodyTrackResponse(
+        company_id=ctx.company_id,
+        company_type=ctx.company_type,
+        manufacturer=tier_counts["manufacturer"],
+        distributor=tier_counts["distributor"],
+        supplier=tier_counts["supplier"],
+        dealer=tier_counts["dealer"],
+        retailer=tier_counts["retailer"],
+        customer=customer_qty,
+        in_transit=in_transit_qty,
+        total_units=total_units,
+        selected_batch_id=effective_batch_id,
+        batches=batches,
+        in_transit_legs=_to_in_transit_legs(raw_legs),
+        stage_batches=_build_holder_stage_batches(ctx, holder_batch_agg),
     )
 
 

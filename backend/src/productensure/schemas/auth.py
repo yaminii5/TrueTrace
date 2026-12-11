@@ -96,6 +96,7 @@ class ActiveCompanySummary(BaseModel):
 class MeResponse(BaseModel):
     user: UserSummary
     active_company: ActiveCompanySummary | None
+    memberships: list[MembershipItem] = []
 
 
 class CurrentCompanyResponse(BaseModel):
@@ -106,5 +107,6 @@ class CurrentCompanyResponse(BaseModel):
     primary_category_id: uuid.UUID | None
     city: str | None
     state: str | None
+    country: str | None = None
     status: CompanyStatus
     my_role: CompanyRole

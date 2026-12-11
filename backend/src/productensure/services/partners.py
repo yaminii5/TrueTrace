@@ -178,6 +178,7 @@ def _resolve_or_create_partner_entity(
     gstin: str | None,
     city: str | None,
     state: str | None,
+    country: str | None = None,
     contact_email: str | None,
     contact_phone: str | None,
     activate_user_immediately: bool,
@@ -247,6 +248,7 @@ def _resolve_or_create_partner_entity(
             gstin=norm_gstin,
             city=city.strip() if city else None,
             state=state.strip() if state else None,
+            country=country.strip() if country else None,
             status=CompanyStatus.ACTIVE,
             created_at=now,
             updated_at=now,
@@ -349,6 +351,7 @@ def add_partner_for_brand(
     gstin: str | None,
     city: str | None,
     state: str | None,
+    country: str | None = None,
     contact_email: str | None,
     contact_phone: str | None,
 ) -> tuple[PartnerBrandLink, Company, str | None]:
@@ -381,6 +384,7 @@ def add_partner_for_brand(
         gstin=gstin,
         city=city,
         state=state,
+        country=country,
         contact_email=contact_email,
         contact_phone=contact_phone,
         activate_user_immediately=False,
@@ -708,6 +712,7 @@ def complete_retailer_onboarding(
     gstin: str | None,
     city: str,
     state: str,
+    country: str | None = None,
 ) -> RetailerOnboardingOutcome:
     """Verify OTP, deduplicate multi-brand shop, and create ACTIVE link & session (§2.14)."""
     invite_row = db.execute(
@@ -738,6 +743,7 @@ def complete_retailer_onboarding(
         gstin=gstin,
         city=city,
         state=state,
+        country=country,
         contact_email=None,
         contact_phone=verified_phone,
         activate_user_immediately=True,

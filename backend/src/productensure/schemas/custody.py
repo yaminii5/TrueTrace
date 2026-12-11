@@ -16,6 +16,24 @@ from productensure.models.enums import (
 )
 
 
+class InTransitLeg(BaseModel):
+    """Dispatched shipment leg between two supply chain tiers."""
+
+    from_tier: str
+    to_tier: str
+    quantity: int
+
+
+class StageBatchProgress(BaseModel):
+    """Per-batch dispatched vs total units at a single supply chain stage."""
+
+    stage: str
+    batch_id: uuid.UUID
+    batch_number: str
+    dispatched_units: int
+    total_units: int
+
+
 class Stock360Response(BaseModel):
     """Live 5-tier brand custody distribution (`GET /api/v1/stock-360`, api-spec §3.10)."""
 
@@ -30,6 +48,34 @@ class Stock360Response(BaseModel):
     sold: int
     missing: int
     revoked: int
+    in_transit_legs: list[InTransitLeg] = Field(default_factory=list)
+    stage_batches: list[StageBatchProgress] = Field(default_factory=list)
+
+
+class CustodyBatchOption(BaseModel):
+    """Batch option available in the Canonical Custody Track selector."""
+
+    batch_id: uuid.UUID
+    batch_number: str
+
+
+class CustodyTrackResponse(BaseModel):
+    """Tenant-scoped live canonical custody track counts (`GET /api/v1/custody-track`)."""
+
+    company_id: uuid.UUID
+    company_type: CompanyType
+    manufacturer: int = 0
+    distributor: int = 0
+    supplier: int = 0
+    dealer: int = 0
+    retailer: int = 0
+    customer: int = 0
+    in_transit: int = 0
+    total_units: int = 0
+    selected_batch_id: uuid.UUID | None = None
+    batches: list[CustodyBatchOption] = Field(default_factory=list)
+    in_transit_legs: list[InTransitLeg] = Field(default_factory=list)
+    stage_batches: list[StageBatchProgress] = Field(default_factory=list)
 
 
 class ShipmentParty(BaseModel):

@@ -78,6 +78,7 @@ def onboarding_retailer_route(
         gstin=body.gstin,
         city=body.city,
         state=body.state,
+        country=body.country,
     )
     login_resp = build_login_response(outcome.login_outcome, response, settings)
     return OnboardingRetailerResponse(

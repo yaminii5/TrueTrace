@@ -159,6 +159,7 @@ async def admin_create_company(
             primary_category_id=body.primary_category_id,
             city=body.city,
             state=body.state,
+            country=body.country,
             admin_email=body.admin_email,
             admin_phone=body.admin_phone,
             reason=body.reason,

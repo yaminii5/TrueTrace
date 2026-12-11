@@ -23,7 +23,8 @@ ProductEnsure is a B2B2C traceability and anti-counterfeit risk platform that he
 Before building, the development agent must enforce the following exact specifications:
 
 ### 2.1. Exact QR Token & Signature Format
-- **Structure:** `https://verify.productensure.com/v/{opaque_token}.{signature}`
+
+
 - **Opaque Token:** 128-bit cryptographically secure random string (Base62 encoded). Do NOT expose sequential IDs, batch numbers, or company IDs in the QR.
 - **Signature:** HMAC-SHA256 over the token, truncated to 128 bits. 
 - **Key Management:** The signing secret stays strictly on the backend. The signature must include a `key_version` to allow for future key rotation.
