@@ -1,6 +1,6 @@
 # ProductEnsure — Status Ledger
 
-**Updated:** 2026-12-03
+**Updated:** 2026-12-04
 
 This file records which documents are authoritative, what is resolved or still open, and what was deliberately rejected. Check it before changing any spec.
 
