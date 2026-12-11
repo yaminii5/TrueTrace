@@ -245,8 +245,9 @@ describe("Phase 2 Auth, Dev OTP, Onboarding, Select-Company, and RBAC UI", () =>
     fireEvent.change(screen.getByLabelText(/Shop \/ Business Name/i), {
       target: { value: "Kiran General Store" },
     });
-    fireEvent.change(screen.getByLabelText(/City/i), { target: { value: "Pune" } });
+    fireEvent.change(screen.getByLabelText(/Country/i), { target: { value: "India" } });
     fireEvent.change(screen.getByLabelText(/State/i), { target: { value: "Maharashtra" } });
+    fireEvent.change(screen.getByLabelText(/City/i), { target: { value: "Pune" } });
     fireEvent.click(screen.getByRole("button", { name: /Verify & Activate Shop/i }));
 
     await waitFor(() =>

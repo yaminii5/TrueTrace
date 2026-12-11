@@ -23,6 +23,7 @@ interface CurrentCompanyDetail {
   primary_category_id: string | null;
   city: string | null;
   state: string | null;
+  country?: string | null;
   status: CompanyStatus;
   my_role: CompanyRole;
 }
@@ -258,7 +259,7 @@ export function TierHomePage() {
             <div className="muted" style={{ fontSize: 12 }}>
               Location
             </div>
-            <div>{[detail?.city, detail?.state].filter(Boolean).join(", ") || "—"}</div>
+            <div>{[detail?.city, detail?.state, detail?.country].filter(Boolean).join(", ") || "—"}</div>
           </div>
         </div>
       </Card>

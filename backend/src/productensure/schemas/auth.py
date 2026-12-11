@@ -107,5 +107,6 @@ class CurrentCompanyResponse(BaseModel):
     primary_category_id: uuid.UUID | None
     city: str | None
     state: str | None
+    country: str | None = None
     status: CompanyStatus
     my_role: CompanyRole

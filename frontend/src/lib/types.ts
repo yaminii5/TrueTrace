@@ -84,6 +84,7 @@ export interface PartnerSummary {
   type: CompanyType;
   city: string | null;
   state: string | null;
+  country?: string | null;
   status: CompanyStatus;
 }
 
@@ -127,6 +128,7 @@ export interface AdminCompanyItem {
   primary_category_id: string | null;
   city: string | null;
   state: string | null;
+  country?: string | null;
   status: CompanyStatus;
   created_at: string;
   updated_at: string;

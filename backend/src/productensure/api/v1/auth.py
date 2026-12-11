@@ -354,6 +354,7 @@ def get_current_company(
         primary_category_id=company.primary_category_id,
         city=company.city,
         state=company.state,
+        country=company.country,
         status=company.status,
         my_role=actor.company_role,
     )

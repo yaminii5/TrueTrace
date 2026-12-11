@@ -6,6 +6,7 @@ import {
   Card,
   DataTable,
   DevInviteBanner,
+  LocationFields,
   ReasonModal,
   UnitDetailCard,
   type TableColumn,
@@ -43,6 +44,7 @@ export function AdminCompaniesPage() {
   const [newType, setNewType] = useState<CompanyType>("MANUFACTURER");
   const [newCity, setNewCity] = useState("");
   const [newState, setNewState] = useState("");
+  const [newCountry, setNewCountry] = useState("");
   const [newGstin, setNewGstin] = useState("");
   const [newAdminEmail, setNewAdminEmail] = useState("");
   const [newAdminPhone, setNewAdminPhone] = useState("");
@@ -118,6 +120,7 @@ export function AdminCompaniesPage() {
           type: newType,
           city: newCity.trim() || null,
           state: newState.trim() || null,
+          country: newCountry.trim() || null,
           gstin: newGstin.trim() ? newGstin.trim().toUpperCase() : null,
           admin_email: newAdminEmail.trim() || null,
           admin_phone: newAdminPhone.trim() || null,
@@ -129,6 +132,7 @@ export function AdminCompaniesPage() {
       setNewName("");
       setNewCity("");
       setNewState("");
+      setNewCountry("");
       setNewGstin("");
       setNewAdminEmail("");
       setNewAdminPhone("");
@@ -307,7 +311,7 @@ export function AdminCompaniesPage() {
     {
       key: "location",
       header: "Location",
-      render: (row) => [row.city, row.state].filter(Boolean).join(", ") || "—",
+      render: (row) => [row.city, row.state, row.country].filter(Boolean).join(", ") || "—",
     },
     {
       key: "status",
@@ -556,14 +560,15 @@ export function AdminCompaniesPage() {
                   <option value="RETAILER">Retailer</option>
                 </select>
               </div>
-              <div className="field">
-                <label htmlFor="co-city">City</label>
-                <input id="co-city" value={newCity} onChange={(e) => setNewCity(e.target.value)} />
-              </div>
-              <div className="field">
-                <label htmlFor="co-state">State</label>
-                <input id="co-state" value={newState} onChange={(e) => setNewState(e.target.value)} />
-              </div>
+              <LocationFields
+                idPrefix="co"
+                country={newCountry}
+                state={newState}
+                city={newCity}
+                onCountryChange={setNewCountry}
+                onStateChange={setNewState}
+                onCityChange={setNewCity}
+              />
               <div className="field">
                 <label htmlFor="co-gstin">GSTIN</label>
                 <input

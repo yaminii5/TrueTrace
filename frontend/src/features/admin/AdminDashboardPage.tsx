@@ -108,7 +108,7 @@ export function AdminDashboardPage() {
                   <td>
                     <Badge tone="info">{TIER_LABELS[c.type]}</Badge>
                   </td>
-                  <td>{[c.city, c.state].filter(Boolean).join(", ") || "—"}</td>
+                  <td>{[c.city, c.state, c.country].filter(Boolean).join(", ") || "—"}</td>
                   <td>
                     <Badge tone={c.status === "ACTIVE" ? "ok" : "bad"} dot>
                       {c.status}

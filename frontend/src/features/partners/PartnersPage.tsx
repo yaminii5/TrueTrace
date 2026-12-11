@@ -6,6 +6,7 @@ import {
   Card,
   DataTable,
   DevInviteBanner,
+  LocationFields,
   ReasonModal,
   type BadgeTone,
   type TableColumn,
@@ -76,6 +77,7 @@ export function PartnersPage() {
   );
   const [partnerName, setPartnerName] = useState("");
   const [gstin, setGstin] = useState("");
+  const [country, setCountry] = useState("");
   const [city, setCity] = useState("");
   const [stateName, setStateName] = useState("");
   const [contactEmail, setContactEmail] = useState("");
@@ -168,6 +170,7 @@ export function PartnersPage() {
           gstin: gstin.trim() ? gstin.trim().toUpperCase() : null,
           city: city.trim() || null,
           state: stateName.trim() || null,
+          country: country.trim() || null,
           contact_email: contactEmail.trim() || null,
           contact_phone: contactPhone.trim() || null,
         },
@@ -178,6 +181,7 @@ export function PartnersPage() {
       setDevInviteUrl(created.dev_invite_url ?? null);
       setPartnerName("");
       setGstin("");
+      setCountry("");
       setCity("");
       setStateName("");
       setContactEmail("");
@@ -281,7 +285,8 @@ export function PartnersPage() {
     {
       key: "location",
       header: "Location",
-      render: (row) => [row.partner.city, row.partner.state].filter(Boolean).join(", ") || "—",
+      render: (row) =>
+        [row.partner.city, row.partner.state, row.partner.country].filter(Boolean).join(", ") || "—",
     },
     {
       key: "brand",
@@ -464,18 +469,15 @@ export function PartnersPage() {
                   placeholder="27ABCDE1234F1Z5"
                 />
               </div>
-              <div className="field">
-                <label htmlFor="prt-city">City</label>
-                <input id="prt-city" value={city} onChange={(e) => setCity(e.target.value)} />
-              </div>
-              <div className="field">
-                <label htmlFor="prt-state">State</label>
-                <input
-                  id="prt-state"
-                  value={stateName}
-                  onChange={(e) => setStateName(e.target.value)}
-                />
-              </div>
+              <LocationFields
+                idPrefix="prt"
+                country={country}
+                state={stateName}
+                city={city}
+                onCountryChange={setCountry}
+                onStateChange={setStateName}
+                onCityChange={setCity}
+              />
               <div className="field">
                 <label htmlFor="prt-email">Contact Email</label>
                 <input

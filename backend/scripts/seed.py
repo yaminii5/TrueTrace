@@ -116,6 +116,7 @@ def _get_or_create_company(
     category_id: uuid.UUID | None,
     city: str,
     state: str,
+    country: str = "India",
 ) -> Company:
     existing = session.execute(
         select(Company).where(Company.name == name, Company.type == company_type)
@@ -130,6 +131,7 @@ def _get_or_create_company(
         primary_category_id=category_id,
         city=city,
         state=state,
+        country=country,
         status=CompanyStatus.ACTIVE,
     )
     session.add(company)

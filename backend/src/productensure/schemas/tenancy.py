@@ -46,6 +46,7 @@ class PartnerSummary(BaseModel):
     type: CompanyType
     city: str | None
     state: str | None
+    country: str | None = None
     status: CompanyStatus
 
 
@@ -68,6 +69,7 @@ class AddPartnerRequest(BaseModel):
     gstin: str | None = Field(default=None, max_length=20)
     city: str | None = Field(default=None, max_length=120)
     state: str | None = Field(default=None, max_length=120)
+    country: str | None = Field(default=None, max_length=120)
     contact_email: NormalizedEmail | None = None
     contact_phone: str | None = Field(default=None, max_length=20)
 
@@ -104,6 +106,7 @@ class OnboardingRetailerRequest(BaseModel):
     gstin: str | None = Field(default=None, max_length=20)
     city: str = Field(min_length=2, max_length=120)
     state: str = Field(min_length=2, max_length=120)
+    country: str | None = Field(default=None, min_length=2, max_length=120)
 
 
 class AuthorizedBrandResponse(BaseModel):

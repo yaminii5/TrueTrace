@@ -82,6 +82,7 @@ class Company(Base):
     )
     city: Mapped[str | None] = mapped_column(Text, nullable=True)
     state: Mapped[str | None] = mapped_column(Text, nullable=True)
+    country: Mapped[str | None] = mapped_column(Text, nullable=True)
     shop_photo_key: Mapped[str | None] = mapped_column(Text, nullable=True)
     status: Mapped[CompanyStatus] = mapped_column(
         pg_enum(CompanyStatus, "company_status"), nullable=False

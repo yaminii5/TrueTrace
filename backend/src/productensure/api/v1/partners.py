@@ -104,6 +104,7 @@ def _serialize_partner_link(link: PartnerBrandLink, partner: Company) -> Partner
             type=partner.type,
             city=partner.city,
             state=partner.state,
+            country=partner.country,
             status=partner.status,
         ),
         status=link.status,
@@ -199,6 +200,7 @@ async def add_partner_route(
             gstin=body.gstin,
             city=body.city,
             state=body.state,
+            country=body.country,
             contact_email=body.contact_email,
             contact_phone=body.contact_phone,
         )

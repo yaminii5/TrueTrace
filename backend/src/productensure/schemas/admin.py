@@ -27,6 +27,7 @@ class AdminCompanyItem(BaseModel):
     primary_category_id: uuid.UUID | None
     city: str | None
     state: str | None
+    country: str | None = None
     status: CompanyStatus
     created_at: datetime
     updated_at: datetime
@@ -45,6 +46,7 @@ class CreateCompanyAdminRequest(BaseModel):
     primary_category_id: uuid.UUID | None = None
     city: str | None = Field(default=None, max_length=120)
     state: str | None = Field(default=None, max_length=120)
+    country: str | None = Field(default=None, max_length=120)
     admin_email: NormalizedEmail | None = None
     admin_phone: str | None = Field(default=None, max_length=20)
     reason: str = Field(min_length=1, max_length=1000)

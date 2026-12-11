@@ -1,6 +1,6 @@
 import { useEffect, useState, type FormEvent } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
-import { Button, Callout, DevOtpBanner, PubShell } from "../../components/ui";
+import { Button, Callout, DevOtpBanner, LocationFields, PubShell } from "../../components/ui";
 import { apiRequest } from "../../lib/api";
 import { extractProblemFeedback, type FormFeedback } from "../../lib/formErrors";
 import type { OnboardingRetailerResponse, OtpRequestResponse } from "../../lib/types";
@@ -19,6 +19,7 @@ export function RetailerOnboardingPage() {
   const [otp, setOtp] = useState("");
   const [shopName, setShopName] = useState("");
   const [gstin, setGstin] = useState("");
+  const [country, setCountry] = useState("");
   const [city, setCity] = useState("");
   const [stateName, setStateName] = useState("");
 
@@ -70,6 +71,7 @@ export function RetailerOnboardingPage() {
           gstin: gstin.trim() ? gstin.trim().toUpperCase() : null,
           city: city.trim(),
           state: stateName.trim(),
+          country: country.trim(),
         },
       });
       const target = await handleSessionOnly(resp.session);
@@ -190,37 +192,19 @@ export function RetailerOnboardingPage() {
             </div>
 
             <div className="form-grid">
-              <div className={`field ${feedback?.fields.city ? "has-error" : ""}`}>
-                <label htmlFor="onb-city">
-                  City <span className="req">*</span>
-                </label>
-                <input
-                  id="onb-city"
-                  type="text"
-                  value={city}
-                  onChange={(e) => setCity(e.target.value)}
-                  placeholder="Pune"
-                  required
-                />
-                {feedback?.fields.city && <span className="field-error">{feedback.fields.city}</span>}
-              </div>
-
-              <div className={`field ${feedback?.fields.state ? "has-error" : ""}`}>
-                <label htmlFor="onb-state">
-                  State <span className="req">*</span>
-                </label>
-                <input
-                  id="onb-state"
-                  type="text"
-                  value={stateName}
-                  onChange={(e) => setStateName(e.target.value)}
-                  placeholder="Maharashtra"
-                  required
-                />
-                {feedback?.fields.state && (
-                  <span className="field-error">{feedback.fields.state}</span>
-                )}
-              </div>
+              <LocationFields
+                idPrefix="onb"
+                country={country}
+                state={stateName}
+                city={city}
+                onCountryChange={setCountry}
+                onStateChange={setStateName}
+                onCityChange={setCity}
+                countryError={feedback?.fields.country}
+                stateError={feedback?.fields.state}
+                cityError={feedback?.fields.city}
+                required
+              />
             </div>
 
             <div className="stack">
