@@ -1,16 +1,16 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
-import { Badge, Callout, Card, ChainStrip, KPICard } from "../../components/ui";
+import { Badge, Button, Callout, Card, ChainStrip, KPICard } from "../../components/ui";
 import { apiRequest } from "../../lib/api";
 import { TIER_LABELS, type CompanyType } from "../../lib/format";
 import { extractProblemFeedback } from "../../lib/formErrors";
 import type {
   CompanyRole,
   CompanyStatus,
+  CustodyTrackResponse,
   InventorySummaryItem,
   PageResponse,
   ShipmentRecord,
-  Stock360Response,
 } from "../../lib/types";
 import { useAuth } from "../auth/AuthContext";
 import { PortalLayout } from "./PortalLayout";
@@ -30,7 +30,10 @@ interface CurrentCompanyDetail {
 export function TierHomePage() {
   const { me, notifyCompanySuspended } = useAuth();
   const [detail, setDetail] = useState<CurrentCompanyDetail | null>(null);
-  const [stock360, setStock360] = useState<Stock360Response | null>(null);
+  const [custodyTrack, setCustodyTrack] = useState<CustodyTrackResponse | null>(null);
+  const [selectedBatchId, setSelectedBatchId] = useState<string>("");
+  const selectedBatchRef = useRef<string>("");
+  const [trackLoading, setTrackLoading] = useState(false);
   const [invSummary, setInvSummary] = useState<InventorySummaryItem[]>([]);
   const [incomingShipments, setIncomingShipments] = useState<ShipmentRecord[]>([]);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
@@ -54,20 +57,42 @@ export function TierHomePage() {
     };
   }, [notifyCompanySuspended]);
 
+  const loadCustodyTrack = useCallback(
+    async (batchSelection?: string) => {
+      if (!company) return;
+      const effectiveSelection = batchSelection ?? selectedBatchRef.current;
+      const query =
+        effectiveSelection === "ALL"
+          ? "?all_batches=true"
+          : effectiveSelection
+            ? `?batch_id=${encodeURIComponent(effectiveSelection)}`
+            : "";
+      setTrackLoading(true);
+      try {
+        const track = await apiRequest<CustodyTrackResponse>(`/api/v1/custody-track${query}`, {
+          onCompanySuspended: notifyCompanySuspended,
+        });
+        setCustodyTrack(track);
+        if (effectiveSelection === "" && track.batches && track.batches.length > 0) {
+          const initial = track.selected_batch_id ?? "ALL";
+          selectedBatchRef.current = initial;
+          setSelectedBatchId(initial);
+        }
+      } catch {
+        // Optional live custody track should not block Overview if unavailable
+      } finally {
+        setTrackLoading(false);
+      }
+    },
+    [company, notifyCompanySuspended],
+  );
+
   useEffect(() => {
     if (!company) return;
     let active = true;
-    (async () => {
-      if (company.type === "MANUFACTURER") {
-        try {
-          const s360 = await apiRequest<Stock360Response>("/api/v1/stock-360", {
-            onCompanySuspended: notifyCompanySuspended,
-          });
-          if (active) setStock360(s360);
-        } catch {
-          // Optional live KPIs should not block Overview if unavailable
-        }
-      } else {
+    void loadCustodyTrack("");
+    if (company.type !== "MANUFACTURER") {
+      (async () => {
         try {
           const [invRes, shipRes] = await Promise.all([
             apiRequest<PageResponse<InventorySummaryItem>>("/api/v1/inventory/summary?limit=50", {
@@ -85,12 +110,12 @@ export function TierHomePage() {
         } catch {
           // Optional live KPIs should not block Overview if unavailable
         }
-      }
-    })();
+      })();
+    }
     return () => {
       active = false;
     };
-  }, [company, notifyCompanySuspended]);
+  }, [company, loadCustodyTrack, notifyCompanySuspended]);
 
   if (!company) return null;
 
@@ -200,7 +225,7 @@ export function TierHomePage() {
           }
           value={
             company.type === "MANUFACTURER"
-              ? (stock360 ? stock360.total_units : company.role)
+              ? (custodyTrack ? custodyTrack.total_units : company.role)
               : incomingShipments.length > 0 || invSummary.length > 0
                 ? `${incomingShipments.length} (${availableUnits} held / ${inTransitOut} out)`
                 : company.role
@@ -240,23 +265,71 @@ export function TierHomePage() {
 
       <Card>
         <div className="flex-between" style={{ marginBottom: 10 }}>
-          <h3>Canonical Custody Track</h3>
-          {stock360 && (
-            <Link to="/manufacturer/stock-360" className="btn btn-line btn-sm">
-              Open Full Stock 360°
-            </Link>
-          )}
+          <div>
+            <h3>Canonical Custody Track</h3>
+            <p className="muted" style={{ fontSize: 12, marginTop: 2 }}>
+              {company.type === "MANUFACTURER"
+                ? "Live brand-wide unit distribution across all supply chain tiers."
+                : "Live tenant-scoped view: accepted incoming/outgoing shipments, currently held stock, and sales."}
+            </p>
+          </div>
+          <div className="row-actions">
+            {custodyTrack && custodyTrack.in_transit > 0 && (
+              <Badge tone="info" dot>
+                {custodyTrack.in_transit} in transit
+              </Badge>
+            )}
+            {custodyTrack?.batches && custodyTrack.batches.length > 0 && (
+              <select
+                aria-label="Select batch"
+                className="input"
+                style={{ width: "auto", minWidth: 160, padding: "4px 8px", fontSize: 12 }}
+                value={selectedBatchId || (custodyTrack.selected_batch_id ?? "ALL")}
+                disabled={trackLoading}
+                onChange={(e) => {
+                  const next = e.target.value;
+                  selectedBatchRef.current = next;
+                  setSelectedBatchId(next);
+                  void loadCustodyTrack(next);
+                }}
+              >
+                {custodyTrack.batches.map((b, idx) => (
+                  <option key={b.batch_id} value={b.batch_id}>
+                    {idx === 0 ? `${b.batch_number} (Latest)` : b.batch_number}
+                  </option>
+                ))}
+                <option value="ALL">All Batches</option>
+              </select>
+            )}
+            <Button
+              variant="line"
+              size="sm"
+              onClick={() => void loadCustodyTrack()}
+              disabled={trackLoading}
+            >
+              {trackLoading ? "Refreshing…" : "Refresh"}
+            </Button>
+            {company.type === "MANUFACTURER" && (
+              <Link to="/manufacturer/stock-360" className="btn btn-line btn-sm">
+                Open Full Stock 360°
+              </Link>
+            )}
+          </div>
         </div>
         <ChainStrip
+          inTransit={custodyTrack?.in_transit ?? 0}
+          inTransitLegs={custodyTrack?.in_transit_legs}
+          stageBatches={custodyTrack?.stage_batches}
+          loading={trackLoading && !custodyTrack}
           counts={
-            stock360
+            custodyTrack
               ? {
-                  manufacturer: stock360.manufactured,
-                  distributor: stock360.at_distributor,
-                  supplier: stock360.at_supplier,
-                  dealer: stock360.at_dealer,
-                  retailer: stock360.at_retailer,
-                  customer: stock360.sold,
+                  manufacturer: custodyTrack.manufacturer,
+                  distributor: custodyTrack.distributor,
+                  supplier: custodyTrack.supplier,
+                  dealer: custodyTrack.dealer,
+                  retailer: custodyTrack.retailer,
+                  customer: custodyTrack.customer,
                 }
               : {}
           }

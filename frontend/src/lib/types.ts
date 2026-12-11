@@ -66,6 +66,7 @@ export interface ActiveCompanySummary {
 export interface MeResponse {
   user: UserSummary;
   active_company: ActiveCompanySummary | null;
+  memberships?: MembershipItem[];
 }
 
 export interface MemberItem {
@@ -297,6 +298,20 @@ export type RejectionReason =
   | "ALREADY_HELD";
 export type InventoryStatus = "ACTIVE" | "INACTIVE";
 
+export interface InTransitLeg {
+  from_tier: string;
+  to_tier: string;
+  quantity: number;
+}
+
+export interface StageBatchProgress {
+  stage: string;
+  batch_id: string;
+  batch_number: string;
+  dispatched_units: number;
+  total_units: number;
+}
+
 export interface Stock360Response {
   brand_company_id: string;
   total_units: number;
@@ -309,6 +324,30 @@ export interface Stock360Response {
   sold: number;
   missing: number;
   revoked: number;
+  in_transit_legs?: InTransitLeg[];
+  stage_batches?: StageBatchProgress[];
+}
+
+export interface CustodyBatchOption {
+  batch_id: string;
+  batch_number: string;
+}
+
+export interface CustodyTrackResponse {
+  company_id: string;
+  company_type: CompanyType;
+  manufacturer: number;
+  distributor: number;
+  supplier: number;
+  dealer: number;
+  retailer: number;
+  customer: number;
+  in_transit: number;
+  total_units: number;
+  selected_batch_id?: string | null;
+  batches?: CustodyBatchOption[];
+  in_transit_legs?: InTransitLeg[];
+  stage_batches?: StageBatchProgress[];
 }
 
 export interface ShipmentParty {

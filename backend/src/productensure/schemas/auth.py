@@ -96,6 +96,7 @@ class ActiveCompanySummary(BaseModel):
 class MeResponse(BaseModel):
     user: UserSummary
     active_company: ActiveCompanySummary | None
+    memberships: list[MembershipItem] = []
 
 
 class CurrentCompanyResponse(BaseModel):

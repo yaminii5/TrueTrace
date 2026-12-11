@@ -71,6 +71,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     try {
       const profile = await apiRequest<MeResponse>("/api/v1/me");
       setMe(profile);
+      if (Array.isArray(profile.memberships)) {
+        setPendingMemberships(profile.memberships);
+      }
       if (profile.active_company?.status === "SUSPENDED") {
         setSuspendedNotice(
           "Your company account is currently suspended by Platform Operations. Read-only mode is active.",

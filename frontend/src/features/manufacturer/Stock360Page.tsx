@@ -211,6 +211,9 @@ export function Stock360Page() {
       <Card className="mb-16">
         <h3>Canonical 5-Tier Custody Strip</h3>
         <ChainStrip
+          inTransit={stock?.in_transit ?? 0}
+          inTransitLegs={stock?.in_transit_legs}
+          stageBatches={stock?.stage_batches}
           counts={{
             manufacturer: stock?.manufactured ?? 0,
             distributor: stock?.at_distributor ?? 0,

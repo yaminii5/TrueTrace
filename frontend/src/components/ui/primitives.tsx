@@ -185,6 +185,8 @@ export function DataTable<T>({
   );
 }
 
+import type { InTransitLeg, StageBatchProgress } from "../../lib/types";
+
 export interface ChainStep {
   label: string;
   code: string;
@@ -201,19 +203,90 @@ const DEFAULT_CHAIN_LABELS: Array<{ key: string; label: string; code: string }> 
 ];
 
 /** Canonical custody chain strip ordered MFR -> DST -> SUP -> DLR -> RTL -> CUS (D1). */
-export function ChainStrip({ counts }: { counts: Partial<Record<string, number>> }) {
+export function ChainStrip({
+  counts,
+  inTransit = 0,
+  inTransitLegs,
+  stageBatches,
+  loading = false,
+}: {
+  counts: Partial<Record<string, number>>;
+  inTransit?: number;
+  inTransitLegs?: InTransitLeg[];
+  stageBatches?: StageBatchProgress[];
+  loading?: boolean;
+}) {
+  let currentStageIndex = -1;
+  const inTransitConnectors = new Set<number>();
+  if (!loading) {
+    DEFAULT_CHAIN_LABELS.forEach((step, idx) => {
+      if ((counts[step.key] ?? 0) > 0) {
+        currentStageIndex = Math.max(currentStageIndex, idx);
+      }
+    });
+
+    if (inTransitLegs !== undefined) {
+      for (const leg of inTransitLegs) {
+        if (leg.quantity <= 0) continue;
+        const fromIdx = DEFAULT_CHAIN_LABELS.findIndex((s) => s.key === leg.from_tier);
+        const toIdx = DEFAULT_CHAIN_LABELS.findIndex((s) => s.key === leg.to_tier);
+        if (fromIdx >= 0) {
+          currentStageIndex = Math.max(currentStageIndex, fromIdx);
+        }
+        if (fromIdx >= 0 && toIdx > fromIdx) {
+          for (let i = fromIdx; i < toIdx; i += 1) {
+            inTransitConnectors.add(i);
+          }
+        }
+      }
+    } else if (currentStageIndex === -1 && inTransit > 0) {
+      inTransitConnectors.add(0);
+    }
+  }
+
   return (
     <div className="chain-strip" aria-label="Supply chain custody order">
-      {DEFAULT_CHAIN_LABELS.map((step, idx) => (
-        <div key={step.key} style={{ display: "contents" }}>
-          <div className="chain-node">
-            <div className="chain-circle">{step.code}</div>
-            <div className="lbl">{step.label}</div>
-            <div className="qty">{counts[step.key] ?? 0} units</div>
+      {DEFAULT_CHAIN_LABELS.map((step, idx) => {
+        const qty = counts[step.key] ?? 0;
+        const isCurrent = idx === currentStageIndex;
+        const isCompleted = idx < currentStageIndex;
+        const isLineInTransit = inTransitConnectors.has(idx);
+        const isLineCompleted = idx < currentStageIndex && !isLineInTransit;
+        const batchesForStage = !loading && stageBatches
+          ? stageBatches.filter((b) => b.stage === step.key)
+          : [];
+        return (
+          <div key={step.key} style={{ display: "contents" }}>
+            <div
+              className={`chain-node${isCurrent ? " current" : ""}${isCompleted ? " completed" : ""}`}
+              aria-current={isCurrent ? "step" : undefined}
+            >
+              <div className="chain-circle">{step.code}</div>
+              <div className="lbl">{step.label}</div>
+              <div className="qty">{loading ? "…" : `${qty} units`}</div>
+              {batchesForStage.length > 0 && (
+                <div className="chain-batches">
+                  {batchesForStage.map((b) => (
+                    <div
+                      key={`${b.stage}-${b.batch_id}`}
+                      className="chain-batch-pill"
+                      title={`Batch ${b.batch_number} (${b.batch_id}): ${b.dispatched_units} / ${b.total_units} units`}
+                    >
+                      <span>{b.batch_number}</span>
+                      <span>{`${b.dispatched_units}/${b.total_units}`}</span>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+            {idx < DEFAULT_CHAIN_LABELS.length - 1 && (
+              <div
+                className={`chain-conn${isLineCompleted ? " completed" : ""}${isLineInTransit ? " in-transit" : ""}`}
+              />
+            )}
           </div>
-          {idx < DEFAULT_CHAIN_LABELS.length - 1 && <div className="chain-conn" />}
-        </div>
-      ))}
+        );
+      })}
     </div>
   );
 }

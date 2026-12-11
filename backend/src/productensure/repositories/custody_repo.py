@@ -5,7 +5,7 @@ from datetime import date
 from typing import Literal
 
 from sqlalchemy import and_, case, func, or_, select, tuple_
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, aliased
 
 from productensure.core.pagination import DecodedCursor
 from productensure.core.tenancy import TenantContext
@@ -15,11 +15,13 @@ from productensure.models.enums import (
     AlertType,
     CompanyType,
     InventoryStatus,
+    ShipmentItemStatus,
     ShipmentStatus,
     UnitStatus,
 )
 from productensure.models.supply_chain import (
     Inventory,
+    Sale,
     Shipment,
     ShipmentItem,
     ShipmentScanRejection,
@@ -128,6 +130,445 @@ class CustodyRepository:
             (row[0], bool(row[1]), row[2], int(row[3]))
             for row in db.execute(stmt).all()
         ]
+
+    @staticmethod
+    def get_in_transit_legs(
+        db: Session,
+        *,
+        company_id: uuid.UUID | None = None,
+        brand_company_id: uuid.UUID | None = None,
+        product_id: uuid.UUID | None = None,
+        batch_id: uuid.UUID | None = None,
+    ) -> list[tuple[CompanyType, CompanyType, int]]:
+        """Aggregate dispatched shipment quantities grouped by `(sender_type, receiver_type)`."""
+        sender_co = aliased(Company)
+        receiver_co = aliased(Company)
+
+        if product_id is not None or batch_id is not None:
+            qty_expr = func.count(ShipmentItem.qr_unit_id)
+            stmt = (
+                select(sender_co.type, receiver_co.type, qty_expr)
+                .select_from(Shipment)
+                .join(sender_co, sender_co.id == Shipment.sender_company_id)
+                .join(receiver_co, receiver_co.id == Shipment.receiver_company_id)
+                .join(ShipmentItem, ShipmentItem.shipment_id == Shipment.id)
+                .join(QrUnit, QrUnit.id == ShipmentItem.qr_unit_id)
+                .join(Batch, and_(Batch.id == QrUnit.batch_id, Batch.company_id == QrUnit.company_id))
+                .where(Shipment.status == ShipmentStatus.DISPATCHED)
+            )
+            if product_id is not None:
+                stmt = stmt.where(Batch.product_id == product_id)
+            if batch_id is not None:
+                stmt = stmt.where(QrUnit.batch_id == batch_id)
+        else:
+            qty_expr = func.coalesce(func.sum(Shipment.expected_qty), 0)
+            stmt = (
+                select(sender_co.type, receiver_co.type, qty_expr)
+                .select_from(Shipment)
+                .join(sender_co, sender_co.id == Shipment.sender_company_id)
+                .join(receiver_co, receiver_co.id == Shipment.receiver_company_id)
+                .where(Shipment.status == ShipmentStatus.DISPATCHED)
+            )
+
+        if company_id is not None:
+            stmt = stmt.where(
+                or_(
+                    Shipment.sender_company_id == company_id,
+                    Shipment.receiver_company_id == company_id,
+                )
+            )
+        if brand_company_id is not None:
+            stmt = stmt.where(Shipment.brand_company_id == brand_company_id)
+
+        stmt = stmt.group_by(sender_co.type, receiver_co.type)
+        return [
+            (row[0], row[1], int(row[2]))
+            for row in db.execute(stmt).all()
+            if int(row[2]) > 0
+        ]
+
+    @staticmethod
+    def get_brand_stage_batch_aggregates(
+        db: Session,
+        ctx: TenantContext,
+        *,
+        product_id: uuid.UUID | None,
+        batch_id: uuid.UUID | None,
+    ) -> dict[str, object]:
+        """Aggregate per-batch production, shipment, and sale counts for a brand."""
+        batch_stmt = select(Batch.id, Batch.batch_number, Batch.total_units).where(
+            Batch.company_id == ctx.company_id
+        )
+        if product_id is not None:
+            batch_stmt = batch_stmt.where(Batch.product_id == product_id)
+        if batch_id is not None:
+            batch_stmt = batch_stmt.where(Batch.id == batch_id)
+        batch_rows = db.execute(batch_stmt.order_by(Batch.created_at.desc())).all()
+
+        sender_co = aliased(Company)
+        receiver_co = aliased(Company)
+        ship_stmt = (
+            select(
+                sender_co.type,
+                receiver_co.type,
+                Shipment.status,
+                Batch.id,
+                Batch.batch_number,
+                func.count(ShipmentItem.qr_unit_id),
+            )
+            .select_from(Shipment)
+            .join(sender_co, sender_co.id == Shipment.sender_company_id)
+            .join(receiver_co, receiver_co.id == Shipment.receiver_company_id)
+            .join(ShipmentItem, ShipmentItem.shipment_id == Shipment.id)
+            .join(QrUnit, QrUnit.id == ShipmentItem.qr_unit_id)
+            .join(Batch, and_(Batch.id == QrUnit.batch_id, Batch.company_id == QrUnit.company_id))
+            .where(
+                Shipment.brand_company_id == ctx.company_id,
+                Shipment.status.in_(
+                    (
+                        ShipmentStatus.DISPATCHED,
+                        ShipmentStatus.RECEIVED,
+                        ShipmentStatus.RECEIVED_WITH_DISCREPANCY,
+                    )
+                ),
+                ShipmentItem.status.in_(
+                    (ShipmentItemStatus.PENDING, ShipmentItemStatus.ACCEPTED)
+                ),
+            )
+        )
+        if product_id is not None:
+            ship_stmt = ship_stmt.where(Batch.product_id == product_id)
+        if batch_id is not None:
+            ship_stmt = ship_stmt.where(Batch.id == batch_id)
+        ship_rows = db.execute(
+            ship_stmt.group_by(
+                sender_co.type,
+                receiver_co.type,
+                Shipment.status,
+                Batch.id,
+                Batch.batch_number,
+            )
+        ).all()
+
+        sale_stmt = (
+            select(Batch.id, Batch.batch_number, func.count(Sale.id))
+            .select_from(Sale)
+            .join(QrUnit, QrUnit.id == Sale.qr_unit_id)
+            .join(Batch, and_(Batch.id == QrUnit.batch_id, Batch.company_id == QrUnit.company_id))
+            .where(Batch.company_id == ctx.company_id)
+        )
+        if product_id is not None:
+            sale_stmt = sale_stmt.where(Batch.product_id == product_id)
+        if batch_id is not None:
+            sale_stmt = sale_stmt.where(Batch.id == batch_id)
+        sale_rows = db.execute(sale_stmt.group_by(Batch.id, Batch.batch_number)).all()
+
+        return {
+            "batches": [(r[0], r[1], int(r[2])) for r in batch_rows],
+            "shipment_rows": [(r[0], r[1], r[2], r[3], r[4], int(r[5])) for r in ship_rows],
+            "sale_rows": [(r[0], r[1], int(r[2])) for r in sale_rows],
+        }
+
+    @staticmethod
+    def get_custody_track_batches(
+        db: Session,
+        ctx: TenantContext,
+    ) -> tuple[list[tuple[uuid.UUID, str]], uuid.UUID | None]:
+        """Return available `(batch_id, batch_number)` options and the latest shipment's batch ID."""
+        latest_stmt = (
+            select(Batch.id)
+            .join(QrUnit, and_(QrUnit.batch_id == Batch.id, QrUnit.company_id == Batch.company_id))
+            .join(ShipmentItem, ShipmentItem.qr_unit_id == QrUnit.id)
+            .join(Shipment, Shipment.id == ShipmentItem.shipment_id)
+        )
+        if ctx.company_type == CompanyType.MANUFACTURER:
+            latest_stmt = latest_stmt.where(Shipment.brand_company_id == ctx.company_id)
+        else:
+            latest_stmt = latest_stmt.where(
+                or_(
+                    Shipment.sender_company_id == ctx.company_id,
+                    Shipment.receiver_company_id == ctx.company_id,
+                )
+            )
+        latest_row = db.execute(latest_stmt.order_by(Shipment.created_at.desc()).limit(1)).first()
+        latest_batch_id = (
+            latest_row[0]
+            if latest_row is not None and isinstance(latest_row[0], uuid.UUID)
+            else None
+        )
+
+        if ctx.company_type == CompanyType.MANUFACTURER:
+            rows = db.execute(
+                select(Batch.id, Batch.batch_number)
+                .where(Batch.company_id == ctx.company_id)
+                .order_by(Batch.created_at.desc())
+            ).all()
+            options = [
+                (r[0], str(r[1]))
+                for r in rows
+                if isinstance(r[0], uuid.UUID)
+            ]
+        else:
+            ship_batches = db.execute(
+                select(Batch.id, Batch.batch_number)
+                .join(QrUnit, and_(QrUnit.batch_id == Batch.id, QrUnit.company_id == Batch.company_id))
+                .join(ShipmentItem, ShipmentItem.qr_unit_id == QrUnit.id)
+                .join(Shipment, Shipment.id == ShipmentItem.shipment_id)
+                .where(
+                    or_(
+                        Shipment.sender_company_id == ctx.company_id,
+                        Shipment.receiver_company_id == ctx.company_id,
+                    )
+                )
+                .group_by(Batch.id, Batch.batch_number)
+                .order_by(func.max(Shipment.created_at).desc())
+            ).all()
+            inv_batches = db.execute(
+                select(Batch.id, Batch.batch_number)
+                .join(QrUnit, and_(QrUnit.batch_id == Batch.id, QrUnit.company_id == Batch.company_id))
+                .join(Inventory, Inventory.qr_unit_id == QrUnit.id)
+                .where(
+                    Inventory.company_id == ctx.company_id,
+                    Inventory.status == InventoryStatus.ACTIVE,
+                )
+                .group_by(Batch.id, Batch.batch_number)
+            ).all()
+            seen: dict[uuid.UUID, str] = {}
+            options = []
+            for r in [*ship_batches, *inv_batches]:
+                if isinstance(r[0], uuid.UUID) and r[0] not in seen:
+                    seen[r[0]] = str(r[1])
+                    options.append((r[0], str(r[1])))
+
+        if latest_batch_id is not None:
+            options.sort(key=lambda item: item[0] != latest_batch_id)
+        return options, latest_batch_id
+
+    @staticmethod
+    def get_holder_stage_batch_aggregates(
+        db: Session,
+        ctx: TenantContext,
+        *,
+        batch_id: uuid.UUID | None = None,
+    ) -> dict[str, object]:
+        """Aggregate tenant-scoped per-batch held, incoming, outgoing, and sold counts."""
+        held_stmt = (
+            select(Batch.id, Batch.batch_number, func.count(Inventory.id))
+            .select_from(Inventory)
+            .join(QrUnit, QrUnit.id == Inventory.qr_unit_id)
+            .join(Batch, and_(Batch.id == QrUnit.batch_id, Batch.company_id == QrUnit.company_id))
+            .where(
+                Inventory.company_id == ctx.company_id,
+                Inventory.status == InventoryStatus.ACTIVE,
+            )
+        )
+        if batch_id is not None:
+            held_stmt = held_stmt.where(Batch.id == batch_id)
+        held_rows = db.execute(held_stmt.group_by(Batch.id, Batch.batch_number)).all()
+
+        accepted_statuses = (
+            ShipmentStatus.RECEIVED,
+            ShipmentStatus.RECEIVED_WITH_DISCREPANCY,
+        )
+        incoming_stmt = (
+            select(Company.type, Batch.id, Batch.batch_number, func.count(ShipmentItem.qr_unit_id))
+            .select_from(Shipment)
+            .join(Company, Company.id == Shipment.sender_company_id)
+            .join(ShipmentItem, ShipmentItem.shipment_id == Shipment.id)
+            .join(QrUnit, QrUnit.id == ShipmentItem.qr_unit_id)
+            .join(Batch, and_(Batch.id == QrUnit.batch_id, Batch.company_id == QrUnit.company_id))
+            .where(
+                Shipment.receiver_company_id == ctx.company_id,
+                Shipment.status.in_(accepted_statuses),
+                ShipmentItem.status == ShipmentItemStatus.ACCEPTED,
+            )
+        )
+        if batch_id is not None:
+            incoming_stmt = incoming_stmt.where(Batch.id == batch_id)
+        incoming_rows = db.execute(
+            incoming_stmt.group_by(Company.type, Batch.id, Batch.batch_number)
+        ).all()
+
+        outgoing_stmt = (
+            select(
+                Company.type,
+                Shipment.status,
+                Batch.id,
+                Batch.batch_number,
+                func.count(ShipmentItem.qr_unit_id),
+            )
+            .select_from(Shipment)
+            .join(Company, Company.id == Shipment.receiver_company_id)
+            .join(ShipmentItem, ShipmentItem.shipment_id == Shipment.id)
+            .join(QrUnit, QrUnit.id == ShipmentItem.qr_unit_id)
+            .join(Batch, and_(Batch.id == QrUnit.batch_id, Batch.company_id == QrUnit.company_id))
+            .where(
+                Shipment.sender_company_id == ctx.company_id,
+                Shipment.status.in_(
+                    (
+                        ShipmentStatus.DISPATCHED,
+                        ShipmentStatus.RECEIVED,
+                        ShipmentStatus.RECEIVED_WITH_DISCREPANCY,
+                    )
+                ),
+                ShipmentItem.status.in_(
+                    (ShipmentItemStatus.PENDING, ShipmentItemStatus.ACCEPTED)
+                ),
+            )
+        )
+        if batch_id is not None:
+            outgoing_stmt = outgoing_stmt.where(Batch.id == batch_id)
+        outgoing_rows = db.execute(
+            outgoing_stmt.group_by(Company.type, Shipment.status, Batch.id, Batch.batch_number)
+        ).all()
+
+        sale_stmt = (
+            select(Batch.id, Batch.batch_number, func.count(Sale.id))
+            .select_from(Sale)
+            .join(QrUnit, QrUnit.id == Sale.qr_unit_id)
+            .join(Batch, and_(Batch.id == QrUnit.batch_id, Batch.company_id == QrUnit.company_id))
+            .where(Sale.retailer_id == ctx.company_id)
+        )
+        if batch_id is not None:
+            sale_stmt = sale_stmt.where(Batch.id == batch_id)
+        sale_rows = db.execute(sale_stmt.group_by(Batch.id, Batch.batch_number)).all()
+
+        return {
+            "held_rows": [(r[0], r[1], int(r[2])) for r in held_rows],
+            "incoming_rows": [(r[0], r[1], r[2], int(r[3])) for r in incoming_rows],
+            "outgoing_rows": [(r[0], r[1], r[2], r[3], int(r[4])) for r in outgoing_rows],
+            "sale_rows": [(r[0], r[1], int(r[2])) for r in sale_rows],
+        }
+
+    @staticmethod
+    def get_holder_custody_track_aggregates(
+        db: Session,
+        ctx: TenantContext,
+        *,
+        batch_id: uuid.UUID | None = None,
+    ) -> dict[str, object]:
+        """Aggregate tenant-scoped held, incoming, outgoing, in-transit, and sold unit counts."""
+        accepted_statuses = (
+            ShipmentStatus.RECEIVED,
+            ShipmentStatus.RECEIVED_WITH_DISCREPANCY,
+        )
+        if batch_id is not None:
+            held_qty = int(
+                db.execute(
+                    select(func.count(Inventory.id))
+                    .join(QrUnit, QrUnit.id == Inventory.qr_unit_id)
+                    .where(
+                        Inventory.company_id == ctx.company_id,
+                        Inventory.status == InventoryStatus.ACTIVE,
+                        QrUnit.batch_id == batch_id,
+                    )
+                ).scalar_one()
+            )
+            incoming_rows = db.execute(
+                select(Company.type, func.count(ShipmentItem.qr_unit_id))
+                .select_from(Shipment)
+                .join(Company, Company.id == Shipment.sender_company_id)
+                .join(ShipmentItem, ShipmentItem.shipment_id == Shipment.id)
+                .join(QrUnit, QrUnit.id == ShipmentItem.qr_unit_id)
+                .where(
+                    Shipment.receiver_company_id == ctx.company_id,
+                    Shipment.status.in_(accepted_statuses),
+                    ShipmentItem.status == ShipmentItemStatus.ACCEPTED,
+                    QrUnit.batch_id == batch_id,
+                )
+                .group_by(Company.type)
+            ).all()
+            outgoing_rows = db.execute(
+                select(Company.type, func.count(ShipmentItem.qr_unit_id))
+                .select_from(Shipment)
+                .join(Company, Company.id == Shipment.receiver_company_id)
+                .join(ShipmentItem, ShipmentItem.shipment_id == Shipment.id)
+                .join(QrUnit, QrUnit.id == ShipmentItem.qr_unit_id)
+                .where(
+                    Shipment.sender_company_id == ctx.company_id,
+                    Shipment.status.in_(accepted_statuses),
+                    ShipmentItem.status == ShipmentItemStatus.ACCEPTED,
+                    QrUnit.batch_id == batch_id,
+                )
+                .group_by(Company.type)
+            ).all()
+            in_transit_qty = int(
+                db.execute(
+                    select(func.count(ShipmentItem.qr_unit_id))
+                    .join(Shipment, Shipment.id == ShipmentItem.shipment_id)
+                    .join(QrUnit, QrUnit.id == ShipmentItem.qr_unit_id)
+                    .where(
+                        Shipment.status == ShipmentStatus.DISPATCHED,
+                        ShipmentItem.status == ShipmentItemStatus.PENDING,
+                        QrUnit.batch_id == batch_id,
+                        or_(
+                            Shipment.sender_company_id == ctx.company_id,
+                            Shipment.receiver_company_id == ctx.company_id,
+                        ),
+                    )
+                ).scalar_one()
+            )
+            sold_qty = int(
+                db.execute(
+                    select(func.count(Sale.id))
+                    .join(QrUnit, QrUnit.id == Sale.qr_unit_id)
+                    .where(Sale.retailer_id == ctx.company_id, QrUnit.batch_id == batch_id)
+                ).scalar_one()
+            )
+        else:
+            held_qty = int(
+                db.execute(
+                    select(func.count(Inventory.id)).where(
+                        Inventory.company_id == ctx.company_id,
+                        Inventory.status == InventoryStatus.ACTIVE,
+                    )
+                ).scalar_one()
+            )
+            incoming_rows = db.execute(
+                select(Company.type, func.coalesce(func.sum(Shipment.accepted_qty), 0))
+                .join(Company, Company.id == Shipment.sender_company_id)
+                .where(
+                    Shipment.receiver_company_id == ctx.company_id,
+                    Shipment.status.in_(accepted_statuses),
+                )
+                .group_by(Company.type)
+            ).all()
+            outgoing_rows = db.execute(
+                select(Company.type, func.coalesce(func.sum(Shipment.accepted_qty), 0))
+                .join(Company, Company.id == Shipment.receiver_company_id)
+                .where(
+                    Shipment.sender_company_id == ctx.company_id,
+                    Shipment.status.in_(accepted_statuses),
+                )
+                .group_by(Company.type)
+            ).all()
+            in_transit_qty = int(
+                db.execute(
+                    select(func.coalesce(func.sum(Shipment.expected_qty), 0)).where(
+                        Shipment.status == ShipmentStatus.DISPATCHED,
+                        or_(
+                            Shipment.sender_company_id == ctx.company_id,
+                            Shipment.receiver_company_id == ctx.company_id,
+                        ),
+                    )
+                ).scalar_one()
+            )
+            sold_qty = int(
+                db.execute(
+                    select(func.count(Sale.id)).where(Sale.retailer_id == ctx.company_id)
+                ).scalar_one()
+            )
+        in_transit_legs = CustodyRepository.get_in_transit_legs(
+            db, company_id=ctx.company_id, batch_id=batch_id
+        )
+        return {
+            "held_qty": held_qty,
+            "incoming_by_sender": [(row[0], int(row[1])) for row in incoming_rows],
+            "outgoing_by_receiver": [(row[0], int(row[1])) for row in outgoing_rows],
+            "in_transit_qty": in_transit_qty,
+            "in_transit_legs": in_transit_legs,
+            "sold_qty": sold_qty,
+        }
 
     @staticmethod
     def find_and_lock_units_by_tokens(
