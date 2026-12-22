@@ -502,9 +502,16 @@
         };
         rafId = requestAnimationFrame(loop);
       })
-      .catch(function () {
+      .catch(function (err) {
         stopCamera();
-        hintEl.textContent = "Camera permission denied. Use Scan QR Photo or paste QR payload below.";
+        var errName = err && err.name ? err.name : "";
+        if (errName === "NotFoundError" || errName === "DevicesNotFoundError") {
+          hintEl.textContent = "No camera found on this device. Use Scan QR Photo or paste QR payload below.";
+        } else if (errName === "NotAllowedError" || errName === "PermissionDeniedError") {
+          hintEl.textContent = "Camera permission denied. Use Scan QR Photo or paste QR payload below.";
+        } else {
+          hintEl.textContent = "Unable to start camera. Use Scan QR Photo or paste QR payload below.";
+        }
       });
   }
 
@@ -562,13 +569,11 @@
       photoInput.value = "";
       if (!file) return;
       hintEl.textContent = "Decoding photo locally...";
-      var objUrl = URL.createObjectURL(file);
-      var img = new Image();
-      img.onload = function () {
-        URL.revokeObjectURL(objUrl);
+
+      function decodeDrawable(source, sw, sh, onDone) {
         var maxSide = 1400;
-        var nw = img.naturalWidth || 1;
-        var nh = img.naturalHeight || 1;
+        var nw = sw || 1;
+        var nh = sh || 1;
         var scale = Math.min(1, maxSide / Math.max(nw, nh));
         var tw = Math.max(1, Math.round(nw * scale));
         var th = Math.max(1, Math.round(nh * scale));
@@ -576,13 +581,15 @@
         scanCanvas.height = th;
         var ctx = scanCanvas.getContext("2d", { willReadFrequently: true });
         if (!ctx) {
+          if (onDone) onDone();
           hintEl.textContent = "Could not read photo.";
           return;
         }
         // Fill opaque white background so transparent-background QR PNGs retain clean quiet zones
         ctx.fillStyle = "#ffffff";
         ctx.fillRect(0, 0, tw, th);
-        ctx.drawImage(img, 0, 0, tw, th);
+        ctx.drawImage(source, 0, 0, tw, th);
+        if (onDone) onDone();
         var promise = nativeDetector
           ? nativeDetector.detect(scanCanvas).then(function (codes) {
               return codes && codes.length > 0 && codes[0].rawValue
@@ -603,12 +610,36 @@
           .catch(function () {
             hintEl.textContent = "Could not decode photo. Paste QR URL below.";
           });
-      };
-      img.onerror = function () {
-        URL.revokeObjectURL(objUrl);
-        hintEl.textContent = "Unable to load selected photo.";
-      };
-      img.src = objUrl;
+      }
+
+      function decodeViaImageElement() {
+        var objUrl = URL.createObjectURL(file);
+        var img = new Image();
+        img.onload = function () {
+          URL.revokeObjectURL(objUrl);
+          decodeDrawable(img, img.naturalWidth, img.naturalHeight);
+        };
+        img.onerror = function () {
+          URL.revokeObjectURL(objUrl);
+          hintEl.textContent = "Unable to load selected photo.";
+        };
+        img.src = objUrl;
+      }
+
+      if (typeof window.createImageBitmap === "function") {
+        window
+          .createImageBitmap(file)
+          .then(function (bitmap) {
+            decodeDrawable(bitmap, bitmap.width, bitmap.height, function () {
+              if (typeof bitmap.close === "function") bitmap.close();
+            });
+          })
+          .catch(function () {
+            decodeViaImageElement();
+          });
+      } else {
+        decodeViaImageElement();
+      }
     });
   }
 

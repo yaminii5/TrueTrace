@@ -7,7 +7,7 @@ from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
-from productensure.models.enums import ActorType, JobStatus, UnitAction, UnitStatus
+from productensure.models.enums import ActorType, CompanyType, JobStatus, UnitAction, UnitStatus
 from productensure.schemas.packaging import PackagingConfigInput
 
 
@@ -96,7 +96,10 @@ class UnitStatusEventResponse(BaseModel):
     action: UnitAction
     actor_type: ActorType
     actor_user_id: uuid.UUID | None
+    actor_email: str | None = None
     company_id: uuid.UUID
+    company_name: str | None = None
+    company_type: CompanyType | None = None
     shipment_id: uuid.UUID | None
     sale_id: uuid.UUID | None
     reason: str | None
@@ -106,6 +109,7 @@ class UnitStatusEventResponse(BaseModel):
 class UnitDetailResponse(UnitResponse):
     """Unit metadata paired with chronological visible `unit_status_events` (§4.2)."""
 
+    current_holder_name: str | None = None
     history: list[UnitStatusEventResponse]
 
 

@@ -343,10 +343,6 @@ body {
   text-decoration: none;
 }
 
-.hidden {
-  display: none;
-}
-
 .vf-h1 {
   font-size: 20px;
   margin: 0 0 8px;
@@ -581,4 +577,8 @@ body {
   background: var(--bad-bg);
   border-color: var(--bad-bd);
   color: var(--bad-tx);
+}
+
+.hidden {
+  display: none;
 }

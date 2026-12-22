@@ -474,7 +474,10 @@ export interface UnitStatusEventItem {
   action: UnitAction;
   actor_type: ActorType;
   actor_user_id: string | null;
+  actor_email?: string | null;
   company_id: string;
+  company_name?: string | null;
+  company_type?: CompanyType | null;
   shipment_id: string | null;
   sale_id: string | null;
   reason: string | null;
@@ -482,6 +485,7 @@ export interface UnitStatusEventItem {
 }
 
 export interface UnitDetailItem extends UnitItem {
+  current_holder_name?: string | null;
   history: UnitStatusEventItem[];
 }
 

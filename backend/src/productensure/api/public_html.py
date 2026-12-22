@@ -26,7 +26,7 @@ VERIFY_STATIC_DIR = VERIFY_DIR / "static"
 TEMPLATES = Jinja2Templates(directory=str(VERIFY_DIR / "templates"))
 
 VERIFY_CSP = (
-    "default-src 'self'; script-src 'self'; object-src 'none'; frame-ancestors 'none'"
+    "default-src 'self'; img-src 'self' blob:; script-src 'self'; object-src 'none'; frame-ancestors 'none'"
 )
 
 router = APIRouter(tags=["public-verify-html"])

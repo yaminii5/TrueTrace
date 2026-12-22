@@ -444,7 +444,7 @@ def get_unit_by_id_admin(
         raise AppError("NOT_FOUND")
     unit, batch, product, brand, holder = row
     history = AdminRepository.list_unit_history(db, unit_id=unit.id)
-    detail = serialize_unit_detail(unit, batch, history, hide_shipment_id=False)
+    detail = serialize_unit_detail(unit, batch, history, hide_shipment_id=False, db=db)
     record_audit_log(
         db,
         actor_user_id=actor.user_id,
@@ -456,7 +456,7 @@ def get_unit_by_id_admin(
     )
     db.commit()
     return AdminUnitDetailResponse(
-        **detail.model_dump(),
+        **detail.model_dump(exclude={"current_holder_name"}),
         brand_company_id=brand.id,
         brand_name=brand.name,
         current_holder_name=holder.name,
@@ -1073,7 +1073,7 @@ def get_company_unit_admin(
         entity_id=unit.id,
     )
     db.commit()
-    return serialize_unit_detail(unit, batch, history, hide_shipment_id=False)
+    return serialize_unit_detail(unit, batch, history, hide_shipment_id=False, db=db)
 
 
 def revoke_company_unit_admin(
