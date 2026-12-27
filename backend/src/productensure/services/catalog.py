@@ -4,6 +4,7 @@ import uuid
 from datetime import UTC, date, datetime
 from decimal import Decimal
 
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from productensure.core.config import Settings
@@ -11,6 +12,7 @@ from productensure.core.errors import AppError
 from productensure.core.pagination import decode_cursor, encode_cursor
 from productensure.core.tenancy import TenantContext
 from productensure.models.audit import UnitStatusEvent
+from productensure.models.auth import User
 from productensure.models.catalog import Batch, Product, QrUnit
 from productensure.models.enums import (
     ActorType,
@@ -21,6 +23,7 @@ from productensure.models.enums import (
     UnitStatus,
 )
 from productensure.models.supply_chain import Inventory, InventoryEvent
+from productensure.models.tenancy import Company
 from productensure.repositories.catalog_repo import CatalogRepository
 from productensure.schemas.catalog import (
     BatchResponse,
@@ -87,11 +90,41 @@ def serialize_unit_detail(
     history: list[UnitStatusEvent],
     *,
     hide_shipment_id: bool,
+    db: Session | None = None,
 ) -> UnitDetailResponse:
+    """Serialize unit detail with resolved company and actor names when `db` is provided."""
     base = serialize_unit(unit, batch, hide_shipment_id=hide_shipment_id)
+    company_map: dict[uuid.UUID, tuple[str, CompanyType]] = {}
+    user_email_map: dict[uuid.UUID, str] = {}
+    if db is not None:
+        company_ids = {unit.current_holder_id, *(ev.company_id for ev in history)}
+        if company_ids:
+            for cid, cname, ctype in db.execute(
+                select(Company.id, Company.name, Company.type).where(Company.id.in_(company_ids))
+            ).all():
+                company_map[cid] = (cname, ctype)
+        user_ids = {ev.actor_user_id for ev in history if ev.actor_user_id is not None}
+        if user_ids:
+            for uid, uemail in db.execute(
+                select(User.id, User.email).where(User.id.in_(user_ids))
+            ).all():
+                user_email_map[uid] = uemail
+
+    holder_info = company_map.get(unit.current_holder_id)
+    event_items: list[UnitStatusEventResponse] = []
+    for ev in history:
+        item = UnitStatusEventResponse.model_validate(ev)
+        c_info = company_map.get(ev.company_id)
+        if c_info is not None:
+            item.company_name, item.company_type = c_info
+        if ev.actor_user_id is not None:
+            item.actor_email = user_email_map.get(ev.actor_user_id)
+        event_items.append(item)
+
     return UnitDetailResponse(
         **base.model_dump(),
-        history=[UnitStatusEventResponse.model_validate(ev) for ev in history],
+        current_holder_name=holder_info[0] if holder_info is not None else None,
+        history=event_items,
     )
 
 
@@ -552,6 +585,7 @@ def get_unit_detail(
         batch,
         history,
         hide_shipment_id=(ctx.company_type != CompanyType.MANUFACTURER),
+        db=db,
     )
 
 

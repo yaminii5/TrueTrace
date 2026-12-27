@@ -1,4 +1,4 @@
-const STATIC_CACHE = "pe-verify-shell-v3";
+const STATIC_CACHE = "pe-verify-shell-v4";
 const SHELL_ASSETS = [
   "/app/",
   "/report",

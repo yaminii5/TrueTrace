@@ -11,6 +11,40 @@
   </div>
 
   {% if outcome.product and outcome.batch %}
+    <div
+      class="vf-card"
+      id="pe-cdp-capture-card"
+      data-unit-id="{{ outcome.unit_id if outcome.unit_id is defined and outcome.unit_id else '' }}"
+      data-verify-url="{{ prefill_code or '' }}"
+      data-embedding-profile="{{ outcome.embedding_profile if outcome.embedding_profile is defined and outcome.embedding_profile else 'A0' }}"
+      data-printer-profile="{{ outcome.printer_profile_id if outcome.printer_profile_id is defined and outcome.printer_profile_id else 'LASER_600DPI_20MM' }}"
+    >
+      <div class="vf-card-head">Step 2: Verify Physical Label</div>
+      <div class="vf-card-body">
+        <p class="vf-cdp-desc">
+          Opened from Google Lens or your camera app? That only checks the digital link.
+          Scan the QR label again below so we can inspect its embedded microtexture pixels.
+        </p>
+        <div id="pe-cdp-stage" class="vf-cdp-stage" hidden>
+          <video id="pe-cdp-video" class="vf-cdp-video" playsinline muted></video>
+          <div class="vf-cdp-reticle" aria-hidden="true"></div>
+          <div id="pe-cdp-quality" class="vf-cdp-pill warn">Align QR inside square...</div>
+        </div>
+        <div id="pe-cdp-result" class="vf-cdp-result" hidden></div>
+        <div class="vf-actions">
+          <button type="button" id="pe-cdp-start-btn" class="vf-btn vf-btn-pri">
+            Scan QR Again to Verify Label
+          </button>
+          <button type="button" id="pe-cdp-snap-btn" class="vf-btn vf-btn-pri" hidden>
+            Capture &amp; Verify
+          </button>
+          <button type="button" id="pe-cdp-stop-btn" class="vf-btn vf-btn-line" hidden>
+            Cancel Camera
+          </button>
+        </div>
+      </div>
+    </div>
+
     <div class="vf-card">
       <div class="vf-card-head">Product Label Details</div>
       <div class="vf-card-body">
@@ -79,4 +113,5 @@
 
 {% block scripts %}
   <script src="/static/verify/verify-beacon.js" defer></script>
+  <script src="/static/verify/cdp-capture.js" defer></script>
 {% endblock %}

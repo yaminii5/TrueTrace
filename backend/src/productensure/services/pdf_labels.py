@@ -1,14 +1,17 @@
 """ReportLab + segno QR label PDF renderer supporting presets and custom grids (PRD §4.6)."""
 
+import math
 from dataclasses import dataclass
 from io import BytesIO
 from typing import Any
 
 import segno
 from reportlab.lib.units import mm
+from reportlab.lib.utils import ImageReader
 from reportlab.pdfgen.canvas import Canvas
 
 from productensure.core.errors import AppError
+from productensure.services.cdp_generator import EmbeddingProfile, generate_embedded_qr
 
 
 @dataclass(frozen=True, slots=True)
@@ -80,6 +83,11 @@ class QrLabelItem:
     """Single unit label data (URL encoded into QR; raw token is never printed as text)."""
 
     verify_url: str
+    unit_id: str | None = None
+    embedding_profile: EmbeddingProfile = "A0"
+    printer_profile_id: str = "LASER_600DPI_20MM"
+    cdp_secret: str | None = None
+    cdp_key_version: int | None = None
 
 
 def resolve_label_layout(
@@ -137,8 +145,24 @@ def resolve_label_layout(
     rows = int(label_config["rows"])
     margin = float(label_config["margin_mm"])
 
+    if not all(math.isfinite(v) for v in (pw, ph, lw, lh, margin)):
+        raise AppError(
+            "VALIDATION_FAILED",
+            detail="Custom label dimensions must be finite numbers.",
+            errors=[{"field": "label_config", "message": "Dimensions must be finite."}],
+        )
+
     if (
-        margin * 2 + cols * lw > pw + 0.5
+        cols < 1
+        or rows < 1
+        or cols > 100
+        or rows > 100
+        or margin < 0
+        or pw <= 0
+        or ph <= 0
+        or pw > 2000
+        or ph > 2000
+        or margin * 2 + cols * lw > pw + 0.5
         or margin * 2 + rows * lh > ph + 0.5
         or lw < 15.0
         or lh < 15.0
@@ -220,7 +244,37 @@ def _draw_single_label(
 
     qr_x_pt = cell_x_pt + (lw_pt - qr_size_pt) / 2.0
     qr_y_pt = cell_y_pt + text_band_pt + pad_pt
-    _draw_qr_matrix(c, verify_url=item.verify_url, x_pt=qr_x_pt, y_pt=qr_y_pt, size_pt=qr_size_pt)
+    if item.embedding_profile in ("A1", "A2") and item.unit_id is not None:
+        artifact = generate_embedded_qr(
+            verify_url=item.verify_url,
+            unit_id=item.unit_id,
+            profile=item.embedding_profile,
+            printer_profile_id=item.printer_profile_id,
+            cdp_secret=item.cdp_secret,
+            key_version=item.cdp_key_version,
+        )
+        # Render exact native-DPI size in points (72 pt/in) with zero resampling
+        native_size_pt = (artifact.image_width_px / float(artifact.dpi)) * 72.0
+        draw_size_pt = min(qr_size_pt, native_size_pt)
+        offset_x = qr_x_pt + (qr_size_pt - draw_size_pt) / 2.0
+        offset_y = qr_y_pt + (qr_size_pt - draw_size_pt) / 2.0
+        c.drawImage(
+            ImageReader(BytesIO(artifact.png_bytes)),
+            offset_x,
+            offset_y,
+            width=draw_size_pt,
+            height=draw_size_pt,
+            preserveAspectRatio=True,
+            mask=None,
+        )
+    else:
+        _draw_qr_matrix(
+            c,
+            verify_url=item.verify_url,
+            x_pt=qr_x_pt,
+            y_pt=qr_y_pt,
+            size_pt=qr_size_pt,
+        )
 
     # Print SKU + Batch Number (and optional product name) centered below QR.
     # Raw token text / URL is intentionally NEVER printed separately (PRD §4.6).

@@ -126,6 +126,8 @@ def derive_package_qr_token_and_url(
         matched = next((k for k in settings.qr_keys if k.kv == key_version), None)
         if matched is None:
             raise RuntimeError(f"QR signing key version {key_version} not found in QR_KEYS_JSON")
+        if matched.status == "COMPROMISED":
+            raise RuntimeError(f"QR signing key version {key_version} is COMPROMISED")
         key_cfg = matched
 
     raw_digest = hmac.new(
@@ -191,7 +193,7 @@ def _parse_and_verify_with_prefix(
         return None
 
     key_cfg = next((k for k in settings.qr_keys if k.kv == kv), None)
-    if key_cfg is None:
+    if key_cfg is None or key_cfg.status == "COMPROMISED":
         return None
 
     expected_sig = _compute_hmac_signature(key_cfg.secret, prefix=prefix, kv=kv, token=token)

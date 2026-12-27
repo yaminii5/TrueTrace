@@ -78,6 +78,7 @@ async def create_qr_job_route(
     request: Request,
     ctx: MfrManager,
     db: Annotated[Session, Depends(get_db)],
+    settings: Annotated[Settings, Depends(get_settings)],
     job_runner: Annotated[JobRunner, Depends(get_job_runner)],
     idempotency_key: Annotated[str | None, Header(alias="Idempotency-Key")] = None,
 ) -> Response:
@@ -89,12 +90,15 @@ async def create_qr_job_route(
         created = reserve_qr_job(
             db,
             ctx,
+            settings=settings,
             batch_id=batch_id,
             requested_units=body.requested_units,
             label_format=body.label_format,
             label_config=body.label_config,
             show_product_name=body.show_product_name,
             packaging_config=body.packaging_config,
+            embedding_profile=body.embedding_profile,
+            printer_profile_id=body.printer_profile_id,
         )
         created_job_id = created.job_id
         return 202, created.model_dump(mode="json")

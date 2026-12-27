@@ -7,7 +7,7 @@ from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
-from productensure.models.enums import ActorType, JobStatus, UnitAction, UnitStatus
+from productensure.models.enums import ActorType, CompanyType, JobStatus, UnitAction, UnitStatus
 from productensure.schemas.packaging import PackagingConfigInput
 
 
@@ -96,7 +96,10 @@ class UnitStatusEventResponse(BaseModel):
     action: UnitAction
     actor_type: ActorType
     actor_user_id: uuid.UUID | None
+    actor_email: str | None = None
     company_id: uuid.UUID
+    company_name: str | None = None
+    company_type: CompanyType | None = None
     shipment_id: uuid.UUID | None
     sale_id: uuid.UUID | None
     reason: str | None
@@ -106,6 +109,7 @@ class UnitStatusEventResponse(BaseModel):
 class UnitDetailResponse(UnitResponse):
     """Unit metadata paired with chronological visible `unit_status_events` (§4.2)."""
 
+    current_holder_name: str | None = None
     history: list[UnitStatusEventResponse]
 
 
@@ -114,6 +118,7 @@ class UnitLookupRequest(BaseModel):
 
 
 LabelFormat = Literal["A4_4x10", "THERMAL_50x25", "THERMAL_38x25", "CUSTOM"]
+EmbeddingProfile = Literal["A0", "A1", "A2"]
 
 
 class CustomLabelConfig(BaseModel):
@@ -134,6 +139,8 @@ class CreateQrJobRequest(BaseModel):
     label_config: CustomLabelConfig | None = None
     show_product_name: bool = False
     packaging_config: PackagingConfigInput | None = None
+    embedding_profile: EmbeddingProfile = "A0"
+    printer_profile_id: str | None = Field(default=None, max_length=64)
 
 
 class CreateQrJobResponse(BaseModel):
@@ -143,6 +150,8 @@ class CreateQrJobResponse(BaseModel):
     status: JobStatus
     requested_units: int
     label_format: str
+    embedding_profile: str = "A0"
+    printer_profile_id: str | None = None
 
 
 class QrJobResponse(BaseModel):
@@ -152,6 +161,8 @@ class QrJobResponse(BaseModel):
     batch_id: uuid.UUID
     status: JobStatus
     label_format: str
+    embedding_profile: str = "A0"
+    printer_profile_id: str | None = None
     progress: int
     requested_units: int
     failure_reason: str | None

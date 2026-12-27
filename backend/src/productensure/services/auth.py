@@ -268,6 +268,7 @@ def login_with_password(
     if user.status != UserStatus.ACTIVE:
         raise AppError("INVALID_CREDENTIALS")
 
+    cache.delete(acct_key)
     outcome = resolve_login_session(db, settings=settings, cache=cache, user=user)
     db.commit()
     return outcome
@@ -355,6 +356,7 @@ def verify_login_otp(
             new_value={"status": UserStatus.ACTIVE.value},
         )
 
+    cache.delete(acct_key)
     outcome = resolve_login_session(db, settings=settings, cache=cache, user=user)
     db.commit()
     return outcome
@@ -374,10 +376,9 @@ def select_company_session(
     if login_ticket is not None:
         ticket_user_id, jti = decode_login_ticket(settings, login_ticket)
         cache_key = f"login_ticket:{jti}"
-        stored = cache.get(cache_key)
+        stored = cache.get_and_delete(cache_key)
         if stored != str(ticket_user_id):
             raise AppError("LOGIN_TICKET_INVALID")
-        cache.delete(cache_key)
         user_id = ticket_user_id
     elif current_user_id is not None:
         user_id = current_user_id
@@ -408,7 +409,12 @@ def select_company_session(
     # Revoke prior refresh family when switching live sessions
     if raw_refresh_cookie:
         prior = db.execute(
-            select(RefreshToken).where(RefreshToken.token_hash == sha256_hex(raw_refresh_cookie))
+            select(RefreshToken)
+            .where(
+                RefreshToken.token_hash == sha256_hex(raw_refresh_cookie),
+                RefreshToken.user_id == user.id,
+            )
+            .with_for_update()
         ).scalar_one_or_none()
         if prior is not None:
             db.execute(
@@ -468,6 +474,8 @@ def refresh_access_session(
 
     user = db.get(User, token_row.user_id)
     if user is None or user.status != UserStatus.ACTIVE:
+        token_row.revoked_at = now
+        db.commit()
         code = (
             "USER_SUSPENDED"
             if user and user.status == UserStatus.SUSPENDED
@@ -483,6 +491,8 @@ def refresh_access_session(
             )
         ).scalar_one_or_none()
         if member is None:
+            token_row.revoked_at = now
+            db.commit()
             raise AppError("NOT_A_MEMBER")
 
     token_row.revoked_at = now

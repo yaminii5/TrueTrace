@@ -23,12 +23,21 @@ export function UnitDetailCard({
   onRevoke?: () => void;
   onClose?: () => void;
 }) {
+  const formatActorLabel = (ev: UnitDetailItem["history"][number]): string => {
+    if (ev.company_name) {
+      const role = ev.company_type ? ` (${TIER_LABELS[ev.company_type]})` : "";
+      const user = ev.actor_email ? ` · ${ev.actor_email}` : "";
+      return `Actor: ${ev.company_name}${role}${user}`;
+    }
+    return `Actor: ${ev.actor_email ?? ev.actor_type}`;
+  };
+
   const timelineItems = unit.history.map((ev) => ({
     id: ev.id,
     timestamp: formatUtcTimestamp(ev.created_at),
     title: `${ev.action} — ${ev.previous_status ?? "INIT"} → ${ev.new_status}`,
     subtitle: [
-      `Actor: ${ev.actor_type}`,
+      formatActorLabel(ev),
       ev.reason ? `Reason: ${ev.reason}` : null,
       ev.shipment_id ? `Shipment: ${ev.shipment_id.slice(0, 8)}…` : null,
     ]
@@ -93,7 +102,9 @@ export function UnitDetailCard({
           <div className="muted" style={{ fontSize: 12 }}>
             Current Holder
           </div>
-          <div className="mono">{unit.current_holder_id}</div>
+          <div className={unit.current_holder_name ? undefined : "mono"}>
+            {unit.current_holder_name ?? unit.current_holder_id}
+          </div>
         </div>
         {unit.current_shipment_id && (
           <div>

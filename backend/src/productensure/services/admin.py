@@ -3,7 +3,7 @@
 import uuid
 from datetime import UTC, datetime, timedelta
 
-from sqlalchemy import select
+from sqlalchemy import select, update
 from sqlalchemy.orm import Session
 
 from productensure.core.cache import CacheBackend
@@ -19,7 +19,7 @@ from productensure.core.security import (
 )
 from productensure.core.tenancy import AuthenticatedActor, invalidate_auth_cache
 from productensure.models.audit import UnitStatusEvent
-from productensure.models.auth import User
+from productensure.models.auth import RefreshToken, User
 from productensure.models.enums import (
     ActorType,
     AlertStatus,
@@ -444,7 +444,7 @@ def get_unit_by_id_admin(
         raise AppError("NOT_FOUND")
     unit, batch, product, brand, holder = row
     history = AdminRepository.list_unit_history(db, unit_id=unit.id)
-    detail = serialize_unit_detail(unit, batch, history, hide_shipment_id=False)
+    detail = serialize_unit_detail(unit, batch, history, hide_shipment_id=False, db=db)
     record_audit_log(
         db,
         actor_user_id=actor.user_id,
@@ -456,7 +456,7 @@ def get_unit_by_id_admin(
     )
     db.commit()
     return AdminUnitDetailResponse(
-        **detail.model_dump(),
+        **detail.model_dump(exclude={"current_holder_name"}),
         brand_company_id=brand.id,
         brand_name=brand.name,
         current_holder_name=holder.name,
@@ -724,11 +724,42 @@ def update_staff_admin(
         raise AppError("NOT_FOUND")
 
     prev = {"platform_role": user.platform_role.value, "status": user.status.value}
+    new_role = platform_role if platform_role is not None else user.platform_role
+    new_status = status if status is not None else user.status
+
+    if user.id == actor.user_id and (
+        new_status == UserStatus.SUSPENDED or new_role != PlatformRole.SUPER_ADMIN
+    ):
+        raise AppError(
+            "VALIDATION_FAILED",
+            detail="You cannot suspend or demote your own SUPER_ADMIN account.",
+        )
+
     if platform_role is not None:
         user.platform_role = platform_role
     if status is not None:
         user.status = status
-    user.updated_at = datetime.now(UTC)
+    now = datetime.now(UTC)
+    user.updated_at = now
+
+    should_revoke_tokens = status == UserStatus.SUSPENDED or (
+        platform_role is not None and platform_role.value != prev["platform_role"]
+    )
+    if should_revoke_tokens:
+        db.execute(
+            update(RefreshToken)
+            .where(
+                RefreshToken.user_id == user.id,
+                RefreshToken.revoked_at.is_(None),
+            )
+            .values(revoked_at=now)
+        )
+
+    member_company_ids = list(
+        db.scalars(
+            select(CompanyMember.company_id).where(CompanyMember.user_id == user.id)
+        ).all()
+    )
 
     record_audit_log(
         db,
@@ -744,6 +775,8 @@ def update_staff_admin(
     )
     db.commit()
     invalidate_auth_cache(cache, user_id=user.id, company_id=None)
+    for cid in member_company_ids:
+        invalidate_auth_cache(cache, user_id=user.id, company_id=cid)
     return user
 
 
@@ -1073,7 +1106,7 @@ def get_company_unit_admin(
         entity_id=unit.id,
     )
     db.commit()
-    return serialize_unit_detail(unit, batch, history, hide_shipment_id=False)
+    return serialize_unit_detail(unit, batch, history, hide_shipment_id=False, db=db)
 
 
 def revoke_company_unit_admin(

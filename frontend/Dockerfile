@@ -10,6 +10,7 @@ ENV VITE_API_BASE_URL=${VITE_API_BASE_URL}
 
 COPY frontend/index.html ./index.html
 COPY frontend/tsconfig.json frontend/vite.config.ts ./
+COPY frontend/public ./public
 COPY frontend/src ./src
 
 RUN npm run build

@@ -26,7 +26,7 @@ VERIFY_STATIC_DIR = VERIFY_DIR / "static"
 TEMPLATES = Jinja2Templates(directory=str(VERIFY_DIR / "templates"))
 
 VERIFY_CSP = (
-    "default-src 'self'; script-src 'self'; object-src 'none'; frame-ancestors 'none'"
+    "default-src 'self'; img-src 'self' blob:; script-src 'self'; object-src 'none'; frame-ancestors 'none'"
 )
 
 router = APIRouter(tags=["public-verify-html"])
@@ -36,6 +36,7 @@ def _apply_verify_headers(response: Response, *, no_store: bool = True) -> None:
     response.headers["Content-Security-Policy"] = VERIFY_CSP
     response.headers["X-Robots-Tag"] = "noindex, nofollow"
     response.headers["X-Content-Type-Options"] = "nosniff"
+    response.headers["Referrer-Policy"] = "no-referrer"
     if no_store:
         response.headers["Cache-Control"] = "no-store, private"
 

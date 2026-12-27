@@ -53,6 +53,12 @@ export function ScannerInput({
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const onSingleScanRef = useRef(onSingleScan);
   onSingleScanRef.current = onSingleScan;
+  const codesRef = useRef(codes);
+  codesRef.current = codes;
+  const onChangeRef = useRef(onChange);
+  onChangeRef.current = onChange;
+  const disabledRef = useRef(disabled);
+  disabledRef.current = disabled;
 
   const hasCameraApi =
     typeof window !== "undefined" &&
@@ -67,8 +73,9 @@ export function ScannerInput({
       .filter(Boolean);
     if (tokens.length === 0) return;
 
-    const existing = new Set(codes);
-    const merged = [...codes];
+    const current = codesRef.current;
+    const existing = new Set(current);
+    const merged = [...current];
     for (const tok of tokens) {
       if (merged.length >= maxCodes) break;
       if (!existing.has(tok)) {
@@ -76,7 +83,8 @@ export function ScannerInput({
         merged.push(tok);
       }
     }
-    onChange(merged);
+    codesRef.current = merged;
+    onChangeRef.current(merged);
   }
 
   function handleCommitEntry() {
@@ -127,7 +135,7 @@ export function ScannerInput({
 
         const tick = async () => {
           if (cancelled) return;
-          if (videoRef.current && videoRef.current.readyState >= 2) {
+          if (!disabledRef.current && videoRef.current && videoRef.current.readyState >= 2) {
             try {
               const found = await detector.detect(videoRef.current);
               const vals = found.map((f) => f.rawValue ?? "").filter(Boolean);
@@ -162,6 +170,9 @@ export function ScannerInput({
     return () => {
       cancelled = true;
       if (rafId) window.cancelAnimationFrame(rafId);
+      if (videoRef.current) {
+        videoRef.current.srcObject = null;
+      }
       if (stream) {
         stream.getTracks().forEach((t) => t.stop());
       }
