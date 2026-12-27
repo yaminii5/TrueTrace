@@ -491,6 +491,11 @@ export interface UnitDetailItem extends UnitItem {
 
 export type QrJobStatus = "PENDING" | "PROCESSING" | "COMPLETED" | "FAILED";
 export type LabelFormat = "A4_4x10" | "THERMAL_50x25" | "THERMAL_38x25" | "CUSTOM";
+export type EmbeddingProfile = "A0" | "A1" | "A2";
+export type PrinterProfileId =
+  | "LASER_600DPI_20MM"
+  | "PRESS_1200DPI_20MM"
+  | "EXPERIMENTAL_300DPI_20MM";
 
 export interface CustomLabelConfig {
   page_width_mm: number;
@@ -507,6 +512,8 @@ export interface CreateQrJobResponse {
   status: QrJobStatus;
   requested_units: number;
   label_format: LabelFormat;
+  embedding_profile?: EmbeddingProfile;
+  printer_profile_id?: string | null;
 }
 
 export interface QrJobItem {
@@ -514,6 +521,8 @@ export interface QrJobItem {
   batch_id: string;
   status: QrJobStatus;
   label_format: LabelFormat;
+  embedding_profile?: EmbeddingProfile;
+  printer_profile_id?: string | null;
   progress: number;
   requested_units: number;
   failure_reason: string | null;

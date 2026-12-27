@@ -78,6 +78,8 @@ class EvaluatedVerification:
     expires_on: date | None
     product: PublicVerifyProductInfo | None
     batch: PublicVerifyBatchInfo | None
+    embedding_profile: str = "A0"
+    printer_profile_id: str | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -249,6 +251,14 @@ def evaluate_unit_outcome(
         )
 
     # Priority 5: Genuine AT_RETAILER or SOLD
+    emb_profile = "A0"
+    printer_prof: str | None = None
+    if unit.template_hash is not None:
+        emb_profile, printer_prof = VerifyRepository.get_batch_embedding_profile(
+            db,
+            company_id=unit.company_id,
+            batch_id=unit.batch_id,
+        )
     msg = (
         "✅ QR VERIFIED. Genuine registered product. Sold by an authorized retailer."
         if unit.status == UnitStatus.SOLD
@@ -266,6 +276,8 @@ def evaluate_unit_outcome(
         expires_on=batch.exp_date,
         product=product_info,
         batch=batch_info,
+        embedding_profile=emb_profile,
+        printer_profile_id=printer_prof,
     )
 
 

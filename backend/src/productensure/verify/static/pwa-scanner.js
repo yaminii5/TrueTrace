@@ -210,6 +210,53 @@
     return Promise.resolve(decodeCanvasWithFallback(scanCanvas));
   }
 
+  // DEMO ONLY: frontend-only "Scan Received. Analyzing..." screen. No backend call/logic.
+  var DEMO_ANALYZING_MIN_MS = 1800;
+
+  function renderAnalyzingDemo() {
+    resultWrap.classList.remove("hidden");
+    resultWrap.innerHTML = "";
+
+    var card = document.createElement("div");
+    card.className = "vf-analyzing";
+    card.setAttribute("role", "status");
+
+    var tag = document.createElement("span");
+    tag.className = "vf-analyzing-tag";
+    tag.textContent = "Demo";
+    card.appendChild(tag);
+
+    var spinner = document.createElement("div");
+    spinner.className = "vf-analyzing-spinner";
+    spinner.setAttribute("aria-hidden", "true");
+    card.appendChild(spinner);
+
+    var title = document.createElement("p");
+    title.className = "vf-analyzing-title";
+    title.textContent = "Scan Received. Analyzing\u2026";
+    card.appendChild(title);
+
+    var steps = document.createElement("ul");
+    steps.className = "vf-analyzing-steps";
+    ["Digital code check", "Physical print pattern check", "Preparing result"].forEach(
+      function (label, i) {
+        var li = document.createElement("li");
+        li.textContent = label;
+        li.style.animationDelay = i * 0.5 + "s";
+        steps.appendChild(li);
+      },
+    );
+    card.appendChild(steps);
+
+    resultWrap.appendChild(card);
+  }
+
+  function demoDelay(ms) {
+    return new Promise(function (resolve) {
+      setTimeout(resolve, ms);
+    });
+  }
+
   function renderResult(data, scannedCode) {
     resultWrap.classList.remove("hidden");
     resultWrap.innerHTML = "";
@@ -336,16 +383,22 @@
     var normalized = normalizeQrInput(qrCode);
     if (!normalized) return;
     setVerifyBusy(true);
-    fetch("/api/v1/verify", {
-      method: "POST",
-      credentials: "same-origin",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ qr_code: normalized }),
-    })
-      .then(function (res) {
+    renderAnalyzingDemo();
+    Promise.all([
+      fetch("/api/v1/verify", {
+        method: "POST",
+        credentials: "same-origin",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ qr_code: normalized }),
+      }).then(function (res) {
         return res.json().then(function (data) {
           return { ok: res.ok, status: res.status, data: data };
         });
+      }),
+      demoDelay(DEMO_ANALYZING_MIN_MS),
+    ])
+      .then(function (results) {
+        return results[0];
       })
       .then(function (resp) {
         setVerifyBusy(false);

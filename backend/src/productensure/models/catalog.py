@@ -122,6 +122,7 @@ class QrUnit(Base):
     batch_id: Mapped[uuid.UUID] = mapped_column(nullable=False)
     public_token_hash: Mapped[str] = mapped_column(Text, unique=True, nullable=False)
     key_version: Mapped[int] = mapped_column(Integer, nullable=False)
+    template_hash: Mapped[str | None] = mapped_column(Text, nullable=True)
     status: Mapped[UnitStatus] = mapped_column(
         pg_enum(UnitStatus, "unit_status"), nullable=False
     )
@@ -156,6 +157,10 @@ class QrGenerationJob(Base):
             "label_format IN ('A4_4x10', 'THERMAL_50x25', 'THERMAL_38x25', 'CUSTOM')",
             name="ck_qr_jobs_label_format",
         ),
+        CheckConstraint(
+            "embedding_profile IN ('A0', 'A1', 'A2')",
+            name="ck_qr_jobs_embedding_profile",
+        ),
         ForeignKeyConstraint(
             ["company_id", "batch_id"],
             ["batches.company_id", "batches.id"],
@@ -172,6 +177,11 @@ class QrGenerationJob(Base):
     label_format: Mapped[str] = mapped_column(
         Text, default="A4_4x10", server_default=text("'A4_4x10'"), nullable=False
     )
+    embedding_profile: Mapped[str] = mapped_column(
+        Text, default="A0", server_default=text("'A0'"), nullable=False
+    )
+    printer_profile_id: Mapped[str | None] = mapped_column(Text, nullable=True)
+    cdp_key_version: Mapped[int | None] = mapped_column(Integer, nullable=True)
     label_config: Mapped[dict[str, Any] | None] = mapped_column(JSONB, nullable=True)
     packaging_config: Mapped[dict[str, Any] | None] = mapped_column(JSONB, nullable=True)
     status: Mapped[JobStatus] = mapped_column(pg_enum(JobStatus, "job_status"), nullable=False)

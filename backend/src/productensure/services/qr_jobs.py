@@ -31,6 +31,12 @@ from productensure.schemas.catalog import (
 )
 from productensure.schemas.packaging import PackagingConfigInput
 from productensure.services.audit import record_audit_log
+from productensure.services.cdp_generator import (
+    EmbeddingProfile,
+    generate_embedded_qr,
+    resolve_printer_profile,
+    select_cdp_key,
+)
 from productensure.services.pdf_labels import (
     QrLabelItem,
     render_qr_labels_pdf,
@@ -71,6 +77,8 @@ def serialize_qr_job(
         batch_id=job.batch_id,
         status=job.status,
         label_format=job.label_format,
+        embedding_profile=job.embedding_profile,
+        printer_profile_id=job.printer_profile_id,
         progress=job.progress,
         requested_units=job.requested_units,
         failure_reason=job.failure_reason,
@@ -133,12 +141,15 @@ def reserve_qr_job(
     db: Session,
     ctx: TenantContext,
     *,
+    settings: Settings | None = None,
     batch_id: uuid.UUID,
     requested_units: int,
     label_format: LabelFormat,
     label_config: CustomLabelConfig | None,
     show_product_name: bool,
     packaging_config: PackagingConfigInput | None = None,
+    embedding_profile: EmbeddingProfile = "A0",
+    printer_profile_id: str | None = None,
 ) -> CreateQrJobResponse:
     """Validate layout, reserve batch capacity under lock, and queue QR job (api-spec §5.1)."""
     raw_cfg: dict[str, Any] | None = label_config.model_dump() if label_config is not None else None
@@ -147,6 +158,24 @@ def reserve_qr_job(
         label_config=raw_cfg,
         show_product_name=show_product_name,
     )
+
+    resolved_printer_profile: str | None = None
+    cdp_key_version: int | None = None
+    if embedding_profile in ("A1", "A2"):
+        resolved_printer_profile = printer_profile_id or "LASER_600DPI_20MM"
+        resolve_printer_profile(resolved_printer_profile)
+        cfg = settings or get_settings()
+        try:
+            active_cdp = select_cdp_key(cfg)
+            cdp_key_version = active_cdp.cv
+        except RuntimeError as exc:
+            raise AppError(
+                "VALIDATION_FAILED",
+                detail=(
+                    f"{exc}. Configure CDP_KEYS_JSON with an ACTIVE key "
+                    "to generate A1/A2 embedded QR codes."
+                ),
+            ) from exc
 
     batch = CatalogRepository.get_batch(db, ctx, batch_id=batch_id, for_update=True)
     if batch is None:
@@ -177,6 +206,9 @@ def reserve_qr_job(
         batch_id=batch.id,
         requested_units=requested_units,
         label_format=label_format,
+        embedding_profile=embedding_profile,
+        printer_profile_id=resolved_printer_profile,
+        cdp_key_version=cdp_key_version,
         label_config=persisted_cfg,
         packaging_config=packaging_config.model_dump() if packaging_config is not None else None,
         status=JobStatus.PENDING,
@@ -200,6 +232,8 @@ def reserve_qr_job(
             "batch_id": str(batch.id),
             "requested_units": requested_units,
             "label_format": label_format,
+            "embedding_profile": embedding_profile,
+            "printer_profile_id": resolved_printer_profile,
         },
     )
 
@@ -208,6 +242,8 @@ def reserve_qr_job(
         status=job.status,
         requested_units=job.requested_units,
         label_format=job.label_format,
+        embedding_profile=job.embedding_profile,
+        printer_profile_id=job.printer_profile_id,
     )
 
 
@@ -323,16 +359,32 @@ def _persist_qr_chunk(
     count: int,
     new_progress: int,
     out_unit_ids: list[uuid.UUID] | None = None,
+    embedding_profile: EmbeddingProfile = "A0",
+    printer_profile_id: str | None = None,
+    cdp_secret: str | None = None,
+    cdp_key_version: int | None = None,
 ) -> list[QrLabelItem]:
     """Mint one atomic batch of cryptographic QR units and initial GENERATE events."""
     now = datetime.now(UTC)
     chunk_items: list[QrLabelItem] = []
     unit_rows: list[QrUnit] = []
     event_rows: list[UnitStatusEvent] = []
+    resolved_profile = printer_profile_id or "LASER_600DPI_20MM"
 
     for _ in range(count):
         _token, token_hash, key_version, verify_url = generate_qr_token_and_url(settings)
         unit_id = uuid.uuid4()
+        template_hash: str | None = None
+        if embedding_profile in ("A1", "A2"):
+            artifact = generate_embedded_qr(
+                verify_url=verify_url,
+                unit_id=unit_id,
+                profile=embedding_profile,
+                printer_profile_id=resolved_profile,
+                cdp_secret=cdp_secret,
+                key_version=cdp_key_version,
+            )
+            template_hash = artifact.template_hash
         unit_rows.append(
             QrUnit(
                 id=unit_id,
@@ -340,6 +392,7 @@ def _persist_qr_chunk(
                 batch_id=batch_id,
                 public_token_hash=token_hash,
                 key_version=key_version,
+                template_hash=template_hash,
                 status=UnitStatus.MANUFACTURED,
                 current_holder_id=company_id,
                 current_shipment_id=None,
@@ -360,7 +413,16 @@ def _persist_qr_chunk(
                 created_at=now,
             )
         )
-        chunk_items.append(QrLabelItem(verify_url=verify_url))
+        chunk_items.append(
+            QrLabelItem(
+                verify_url=verify_url,
+                unit_id=str(unit_id),
+                embedding_profile=embedding_profile,
+                printer_profile_id=resolved_profile,
+                cdp_secret=cdp_secret,
+                cdp_key_version=cdp_key_version,
+            )
+        )
         if out_unit_ids is not None:
             out_unit_ids.append(unit_id)
 
@@ -447,6 +509,18 @@ def run_qr_generation_job(
             created_by = job.created_by
             packaging_cfg = dict(job.packaging_config) if job.packaging_config else None
             product_id = batch.product_id
+            embedding_profile: EmbeddingProfile = (
+                job.embedding_profile
+                if job.embedding_profile in ("A0", "A1", "A2")
+                else "A0"  # type: ignore[assignment]
+            )
+            printer_profile_id = job.printer_profile_id
+            cdp_key_version = job.cdp_key_version
+            cdp_secret: str | None = None
+            if embedding_profile in ("A1", "A2"):
+                cdp_key = select_cdp_key(settings, key_version=cdp_key_version)
+                cdp_secret = cdp_key.secret
+                cdp_key_version = cdp_key.cv
             job.status = JobStatus.PROCESSING
             job.progress = 0
             db.commit()
@@ -466,6 +540,10 @@ def run_qr_generation_job(
                     count=batch_count,
                     new_progress=minted + batch_count,
                     out_unit_ids=minted_unit_ids,
+                    embedding_profile=embedding_profile,
+                    printer_profile_id=printer_profile_id,
+                    cdp_secret=cdp_secret,
+                    cdp_key_version=cdp_key_version,
                 )
                 db.commit()
                 label_items.extend(chunk)

@@ -230,6 +230,12 @@ def _resolve_or_create_partner_entity(
             detail="Contact details belong to a different existing company than this GSTIN.",
         )
 
+    if existing_by_gstin is not None and existing_by_contact is None:
+        raise AppError(
+            "GSTIN_CONFLICT",
+            detail="This GSTIN is already registered to an existing company.",
+        )
+
     company = existing_by_gstin or existing_by_contact
     if company is not None and norm_gstin is not None and company.gstin != norm_gstin:
         if company.gstin is not None:

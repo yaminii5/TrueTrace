@@ -43,6 +43,15 @@ class NonceKeyConfig(BaseModel):
     created_at: str
 
 
+class CDPKeyConfig(BaseModel):
+    """Configuration entry for a NeuralQR Copy-Detection Pattern (CDP) seed key."""
+
+    cv: int = Field(gt=0)
+    secret: str = Field(min_length=16)
+    status: Literal["ACTIVE", "RETIRED", "COMPROMISED"]
+    created_at: str
+
+
 class Settings(BaseSettings):
     """Global settings matching PRD.md, database.md, and api-spec.md."""
 
@@ -105,6 +114,7 @@ class Settings(BaseSettings):
     login_ticket_ttl_seconds: int = 300
     qr_keys_json: str = "[]"
     nonce_keys_json: str = "[]"
+    cdp_keys_json: str = "[]"
     hmac_peppers_json: str = "{}"
 
     geoip_db_path: str = "assets/GeoLite2-City.mmdb"
@@ -170,6 +180,12 @@ class Settings(BaseSettings):
         """Parse configured public scan-nonce key ring."""
         raw: list[dict[str, object]] = json.loads(self.nonce_keys_json)
         return [NonceKeyConfig.model_validate(item) for item in raw]
+
+    @property
+    def cdp_keys(self) -> list[CDPKeyConfig]:
+        """Parse configured NeuralQR CDP embedding key ring."""
+        raw: list[dict[str, object]] = json.loads(self.cdp_keys_json)
+        return [CDPKeyConfig.model_validate(item) for item in raw]
 
     @property
     def hmac_peppers(self) -> dict[str, str]:

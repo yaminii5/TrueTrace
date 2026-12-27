@@ -8,7 +8,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from productensure.models.audit import RegionCentroid
-from productensure.models.catalog import Batch, Product, QrUnit
+from productensure.models.catalog import Batch, Product, QrGenerationJob, QrUnit
 from productensure.models.enums import AlertDisposition, AlertStatus, OtpPurpose
 from productensure.models.tenancy import Category, Company
 from productensure.models.verification import FraudAlert, FraudReport, OtpChallenge, ScanEvent
@@ -42,6 +42,28 @@ class VerifyRepository:
         if row is None:
             return None
         return row[0], row[1], row[2], row[3], row[4]
+
+    @staticmethod
+    def get_batch_embedding_profile(
+        db: Session,
+        *,
+        company_id: uuid.UUID,
+        batch_id: uuid.UUID,
+    ) -> tuple[str, str | None]:
+        """Fetch latest embedded (A1/A2) profile for a batch when unit.template_hash is set."""
+        row = db.execute(
+            select(QrGenerationJob.embedding_profile, QrGenerationJob.printer_profile_id)
+            .where(
+                QrGenerationJob.company_id == company_id,
+                QrGenerationJob.batch_id == batch_id,
+                QrGenerationJob.embedding_profile.in_(("A1", "A2")),
+            )
+            .order_by(QrGenerationJob.created_at.desc())
+            .limit(1)
+        ).first()
+        if row is None:
+            return "A0", None
+        return str(row[0]), (str(row[1]) if row[1] is not None else None)
 
     @staticmethod
     def has_active_warning_alert(db: Session, *, unit_id: uuid.UUID) -> bool:

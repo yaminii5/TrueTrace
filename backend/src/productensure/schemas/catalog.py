@@ -118,6 +118,7 @@ class UnitLookupRequest(BaseModel):
 
 
 LabelFormat = Literal["A4_4x10", "THERMAL_50x25", "THERMAL_38x25", "CUSTOM"]
+EmbeddingProfile = Literal["A0", "A1", "A2"]
 
 
 class CustomLabelConfig(BaseModel):
@@ -138,6 +139,8 @@ class CreateQrJobRequest(BaseModel):
     label_config: CustomLabelConfig | None = None
     show_product_name: bool = False
     packaging_config: PackagingConfigInput | None = None
+    embedding_profile: EmbeddingProfile = "A0"
+    printer_profile_id: str | None = Field(default=None, max_length=64)
 
 
 class CreateQrJobResponse(BaseModel):
@@ -147,6 +150,8 @@ class CreateQrJobResponse(BaseModel):
     status: JobStatus
     requested_units: int
     label_format: str
+    embedding_profile: str = "A0"
+    printer_profile_id: str | None = None
 
 
 class QrJobResponse(BaseModel):
@@ -156,6 +161,8 @@ class QrJobResponse(BaseModel):
     batch_id: uuid.UUID
     status: JobStatus
     label_format: str
+    embedding_profile: str = "A0"
+    printer_profile_id: str | None = None
     progress: int
     requested_units: int
     failure_reason: str | None

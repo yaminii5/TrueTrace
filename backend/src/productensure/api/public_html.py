@@ -36,6 +36,7 @@ def _apply_verify_headers(response: Response, *, no_store: bool = True) -> None:
     response.headers["Content-Security-Policy"] = VERIFY_CSP
     response.headers["X-Robots-Tag"] = "noindex, nofollow"
     response.headers["X-Content-Type-Options"] = "nosniff"
+    response.headers["Referrer-Policy"] = "no-referrer"
     if no_store:
         response.headers["Cache-Control"] = "no-store, private"
 

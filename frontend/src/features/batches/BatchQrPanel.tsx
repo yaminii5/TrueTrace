@@ -7,8 +7,10 @@ import { extractProblemFeedback, type FormFeedback } from "../../lib/formErrors"
 import type {
   BatchItem,
   CreateQrJobResponse,
+  EmbeddingProfile,
   LabelFormat,
   PageResponse,
+  PrinterProfileId,
   ProductItem,
   QrJobItem,
   QrJobStatus,
@@ -52,6 +54,9 @@ export function BatchQrPanel({
     String(remainingUnits > 0 ? Math.min(10, remainingUnits) : 1),
   );
   const [labelFormat, setLabelFormat] = useState<LabelFormat>("A4_4x10");
+  const [embeddingProfile, setEmbeddingProfile] = useState<EmbeddingProfile>("A0");
+  const [printerProfileId, setPrinterProfileId] =
+    useState<PrinterProfileId>("LASER_600DPI_20MM");
   const [showProductName, setShowProductName] = useState(false);
   const [enableAutoPack, setEnableAutoPack] = useState(false);
   const [unitsPerInnerBox, setUnitsPerInnerBox] = useState("50");
@@ -152,7 +157,11 @@ export function BatchQrPanel({
       requested_units: Number(requestedUnits),
       label_format: labelFormat,
       show_product_name: showProductName,
+      embedding_profile: embeddingProfile,
     };
+    if (embeddingProfile !== "A0") {
+      payload.printer_profile_id = printerProfileId;
+    }
     if (labelFormat === "CUSTOM") {
       payload.label_config = {
         page_width_mm: Number(pageWidthMm),
@@ -411,6 +420,42 @@ export function BatchQrPanel({
                   <option value="CUSTOM">Custom Dimensions (mm)</option>
                 </select>
               </div>
+
+              <div className="field">
+                <label htmlFor="qr-embedding">Security Pattern (NeuralQR)</label>
+                <select
+                  id="qr-embedding"
+                  value={embeddingProfile}
+                  onChange={(e) => {
+                    setEmbeddingProfile(e.target.value as EmbeddingProfile);
+                    if (isLatestGenerated) setLatestJobId(null);
+                  }}
+                >
+                  <option value="A0">A0 — Standard Control (Identity Only)</option>
+                  <option value="A1">A1 — Sparse Microtexture (CDP)</option>
+                  <option value="A2">A2 — Multiscale Microtexture (CDP)</option>
+                </select>
+              </div>
+
+              {embeddingProfile !== "A0" && (
+                <div className="field">
+                  <label htmlFor="qr-printer-profile">Printer Profile</label>
+                  <select
+                    id="qr-printer-profile"
+                    value={printerProfileId}
+                    onChange={(e) => {
+                      setPrinterProfileId(e.target.value as PrinterProfileId);
+                      if (isLatestGenerated) setLatestJobId(null);
+                    }}
+                  >
+                    <option value="LASER_600DPI_20MM">Laser 600 DPI · 20 mm (Recommended)</option>
+                    <option value="PRESS_1200DPI_20MM">Press 1200 DPI · 20 mm</option>
+                    <option value="EXPERIMENTAL_300DPI_20MM">
+                      Thermal 300 DPI · 20 mm (Experimental)
+                    </option>
+                  </select>
+                </div>
+              )}
             </div>
 
             {labelFormat === "CUSTOM" && (

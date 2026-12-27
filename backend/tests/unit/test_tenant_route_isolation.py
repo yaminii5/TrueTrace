@@ -14,7 +14,14 @@ from productensure.repositories import (
 )
 
 API_V1_DIR = Path(__file__).resolve().parents[2] / "src" / "productensure" / "api" / "v1"
-NON_TENANT_MODULES = {"__init__.py", "auth.py", "onboarding.py", "admin.py", "public_verify.py"}
+NON_TENANT_MODULES = {
+    "__init__.py",
+    "auth.py",
+    "onboarding.py",
+    "admin.py",
+    "public_verify.py",
+    "cdp_verify.py",
+}
 FORBIDDEN_SQLALCHEMY_CALLS = {"execute", "query", "scalar", "scalars", "get"}
 FORBIDDEN_SQLALCHEMY_IMPORTS = {"select", "insert", "update", "delete", "text"}
 

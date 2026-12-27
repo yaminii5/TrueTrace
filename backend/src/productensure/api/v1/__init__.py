@@ -7,6 +7,7 @@ from productensure.api.v1.alerts import router as alerts_router
 from productensure.api.v1.auth import root_auth_router
 from productensure.api.v1.auth import router as auth_router
 from productensure.api.v1.batches import router as batches_router
+from productensure.api.v1.cdp_verify import router as cdp_verify_router
 from productensure.api.v1.company_settings import router as company_settings_router
 from productensure.api.v1.inventory import router as inventory_router
 from productensure.api.v1.members import router as members_router
@@ -39,4 +40,5 @@ v1_router.include_router(inventory_router)
 v1_router.include_router(sales_router)
 v1_router.include_router(alerts_router)
 v1_router.include_router(public_verify_router)
+v1_router.include_router(cdp_verify_router)
 v1_router.include_router(admin_router)
