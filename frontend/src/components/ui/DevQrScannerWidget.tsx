@@ -51,19 +51,11 @@ function rgbaToLuminances(rgba: Uint8ClampedArray, width: number, height: number
   return luminances;
 }
 
-function decodeLuminanceCrop(
-  luminances: Uint8ClampedArray,
-  imgW: number,
-  imgH: number,
-  x: number,
-  y: number,
-  w: number,
-  h: number,
+function decodeLuminanceSource(
+  source: RGBLuminanceSource,
   reader: QRCodeReader,
   hints: Map<DecodeHintType, unknown>,
 ): string | null {
-  if (w < 16 || h < 16) return null;
-  const source = new RGBLuminanceSource(luminances, w, h, imgW, imgH, x, y);
   try {
     const hybrid = new BinaryBitmap(new HybridBinarizer(source));
     return reader.decode(hybrid, hints).getText().trim() || null;
@@ -78,6 +70,131 @@ function decodeLuminanceCrop(
   } catch {
     return null;
   }
+}
+
+function extractLuminanceTile(
+  luminances: Uint8ClampedArray,
+  imgW: number,
+  x: number,
+  y: number,
+  w: number,
+  h: number,
+): { tile: Uint8ClampedArray; hasDark: boolean } {
+  const tile = new Uint8ClampedArray(w * h);
+  let hasDark = false;
+  for (let row = 0; row < h; row++) {
+    const srcOffset = (y + row) * imgW + x;
+    const dstOffset = row * w;
+    for (let col = 0; col < w; col++) {
+      const val = luminances[srcOffset + col] ?? 255;
+      if (val < 200) hasDark = true;
+      tile[dstOffset + col] = val;
+    }
+  }
+  return { tile, hasDark };
+}
+
+function boxBlurLuminances(
+  src: Uint8ClampedArray,
+  w: number,
+  h: number,
+  radius: number,
+): Uint8ClampedArray {
+  const horiz = new Float32Array(w * h);
+  const out = new Uint8ClampedArray(w * h);
+  for (let y = 0; y < h; y++) {
+    const row = y * w;
+    for (let x = 0; x < w; x++) {
+      const x0 = Math.max(0, x - radius);
+      const x1 = Math.min(w - 1, x + radius);
+      let sum = 0;
+      for (let xx = x0; xx <= x1; xx++) {
+        sum += src[row + xx] ?? 255;
+      }
+      horiz[row + x] = sum / (x1 - x0 + 1);
+    }
+  }
+  for (let y = 0; y < h; y++) {
+    const y0 = Math.max(0, y - radius);
+    const y1 = Math.min(h - 1, y + radius);
+    const count = y1 - y0 + 1;
+    for (let x = 0; x < w; x++) {
+      let sum = 0;
+      for (let yy = y0; yy <= y1; yy++) {
+        sum += horiz[yy * w + x] ?? 255;
+      }
+      out[y * w + x] = Math.round(sum / count);
+    }
+  }
+  return out;
+}
+
+function downsample2xLuminances(
+  src: Uint8ClampedArray,
+  w: number,
+  h: number,
+): { lum: Uint8ClampedArray; w: number; h: number } {
+  const nw = Math.floor(w / 2);
+  const nh = Math.floor(h / 2);
+  const out = new Uint8ClampedArray(nw * nh);
+  for (let y = 0; y < nh; y++) {
+    const srcRow = y * 2 * w;
+    const dstRow = y * nw;
+    for (let x = 0; x < nw; x++) {
+      const i = srcRow + x * 2;
+      out[dstRow + x] = Math.round(
+        ((src[i] ?? 255) +
+          (src[i + 1] ?? 255) +
+          (src[i + w] ?? 255) +
+          (src[i + w + 1] ?? 255)) /
+          4,
+      );
+    }
+  }
+  return { lum: out, w: nw, h: nh };
+}
+
+function decodeLuminanceCrop(
+  luminances: Uint8ClampedArray,
+  imgW: number,
+  imgH: number,
+  x: number,
+  y: number,
+  w: number,
+  h: number,
+  reader: QRCodeReader,
+  hints: Map<DecodeHintType, unknown>,
+): string | null {
+  if (w < 16 || h < 16) return null;
+  const rawResult = decodeLuminanceSource(
+    new RGBLuminanceSource(luminances, w, h, imgW, imgH, x, y),
+    reader,
+    hints,
+  );
+  if (rawResult) return rawResult;
+
+  // Fallback for NeuralQR A1/A2 microtextured QRs: smooth/downsample sub-module white dots
+  // into dark gray so single-pixel module sampling doesn't misread textured dark modules.
+  const { tile, hasDark } = extractLuminanceTile(luminances, imgW, x, y, w, h);
+  if (!hasDark) return null;
+
+  const radii = Math.min(w, h) >= 280 ? [1, 2] : [1];
+  for (const radius of radii) {
+    const blurred = boxBlurLuminances(tile, w, h, radius);
+    const res = decodeLuminanceSource(new RGBLuminanceSource(blurred, w, h), reader, hints);
+    if (res) return res;
+  }
+
+  if (w >= 64 && h >= 64) {
+    const ds = downsample2xLuminances(tile, w, h);
+    const dsRes = decodeLuminanceSource(
+      new RGBLuminanceSource(ds.lum, ds.w, ds.h),
+      reader,
+      hints,
+    );
+    if (dsRes) return dsRes;
+  }
+  return null;
 }
 
 async function decodeCanvasMultiQr(canvas: HTMLCanvasElement): Promise<string[]> {
@@ -392,7 +509,7 @@ export function DevQrScannerWidget() {
           setStatusText(`Scanning PDF page ${pageNum} of ${doc.numPages}...`);
           const page = await doc.getPage(pageNum);
           const baseViewport = page.getViewport({ scale: 1 });
-          const scale = Math.max(2.2, Math.min(4, 1100 / Math.max(baseViewport.width, 1)));
+          const scale = Math.min(4, Math.max(2.2, 2400 / Math.max(baseViewport.width, 1)));
           const viewport = page.getViewport({ scale });
           const canvas = document.createElement("canvas");
           canvas.width = Math.ceil(viewport.width);

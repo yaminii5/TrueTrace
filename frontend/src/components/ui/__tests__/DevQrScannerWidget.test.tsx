@@ -119,4 +119,62 @@ describe("DevQrScannerWidget", () => {
     expect(typeof pdfjsLib.getDocument).toBe("function");
     expect(pdfjsLib.GlobalWorkerOptions).toBeTruthy();
   });
+
+  it("decodes microtextured A2-style QR codes via smoothed fallback pass", async () => {
+    const qrPayload = "https://verify.productensure.com/v/1.MICROTEXT1234567.SIG9876543210ABC";
+    const { data, width, height } = renderQrRgba(qrPayload, 450);
+
+    // Punch deterministic white sub-dots inside dark center regions (simulating A2 CDP texture)
+    for (let y = 100; y < height - 100; y++) {
+      for (let x = 100; x < width - 100; x++) {
+        const idx = (y * width + x) * 4;
+        if (data[idx + 3] === 255 && x % 4 <= 1 && y % 4 <= 1) {
+          data[idx] = 255;
+          data[idx + 1] = 255;
+          data[idx + 2] = 255;
+        }
+      }
+    }
+
+    Object.defineProperty(URL, "createObjectURL", {
+      value: vi.fn().mockReturnValue("blob:mock-a2-photo"),
+      configurable: true,
+    });
+    Object.defineProperty(URL, "revokeObjectURL", {
+      value: vi.fn(),
+      configurable: true,
+    });
+
+    class MockImage {
+      naturalWidth = width;
+      naturalHeight = height;
+      onload: (() => void) | null = null;
+      onerror: (() => void) | null = null;
+      set src(_val: string) {
+        queueMicrotask(() => this.onload?.());
+      }
+    }
+    vi.stubGlobal("Image", MockImage);
+
+    vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockImplementation(
+      () =>
+        ({
+          fillStyle: "#ffffff",
+          fillRect: vi.fn(),
+          drawImage: vi.fn(),
+          getImageData: () => ({ data, width, height }),
+        }) as unknown as CanvasRenderingContext2D,
+    );
+
+    render(<DevQrScannerWidget />);
+    fireEvent.click(screen.getByRole("button", { name: "Open QR Scanner" }));
+
+    const fileInput = document.querySelector('input[accept="image/*"]') as HTMLInputElement;
+    const file = new File(["fake-a2"], "a2-label.png", { type: "image/png" });
+    fireEvent.change(fileInput, { target: { files: [file] } });
+
+    await waitFor(() => {
+      expect(screen.getByText(qrPayload)).toBeTruthy();
+    });
+  });
 });
