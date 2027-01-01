@@ -235,7 +235,7 @@ export function AppShell({
           </a>
         </footer>
       </div>
-      {import.meta.env.DEV && <DevQrScannerWidget />}
+            <DevQrScannerWidget />
     </div>
   );
 }
