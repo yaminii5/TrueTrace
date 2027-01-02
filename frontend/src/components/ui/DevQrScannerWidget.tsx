@@ -1,153 +1,17 @@
 import { useEffect, useRef, useState, type ChangeEvent } from "react";
 import { BrowserQRCodeReader, type IScannerControls } from "@zxing/browser";
-import {
-  BarcodeFormat,
-  BinaryBitmap,
-  DecodeHintType,
-  GlobalHistogramBinarizer,
-  HybridBinarizer,
-  NotFoundException,
-  QRCodeReader,
-  RGBLuminanceSource,
-} from "@zxing/library";
 import qrScannerIcon from "../../assets/icons/QR Scanner.svg";
 import scanAndPayIcon from "../../assets/icons/Scan and Pay.svg";
 import scanIcon from "../../assets/icons/Scan.svg";
 import successfulIcon from "../../assets/icons/Successful.svg";
 import { Button } from "./primitives";
+import {
+  computePdfRenderScale,
+  createQrHints,
+  decodeCanvasMultiQr,
+} from "./qrMultiDecoder";
 
 type ScanPhase = "idle" | "scanning" | "success" | "error";
-
-interface BarcodeDetectorLike {
-  detect: (source: CanvasImageSource) => Promise<Array<{ rawValue?: string }>>;
-}
-
-type BarcodeDetectorCtor = new (opts?: { formats: string[] }) => BarcodeDetectorLike;
-
-function createQrHints(): Map<DecodeHintType, unknown> {
-  return new Map<DecodeHintType, unknown>([
-    [DecodeHintType.TRY_HARDER, true],
-    [DecodeHintType.POSSIBLE_FORMATS, [BarcodeFormat.QR_CODE]],
-  ]);
-}
-
-function rgbaToLuminances(rgba: Uint8ClampedArray, width: number, height: number): Uint8ClampedArray {
-  const total = width * height;
-  const luminances = new Uint8ClampedArray(total);
-  for (let i = 0; i < total; i++) {
-    const idx = i * 4;
-    const a = rgba[idx + 3] ?? 255;
-    let r = rgba[idx] ?? 0;
-    let g = rgba[idx + 1] ?? 0;
-    let b = rgba[idx + 2] ?? 0;
-    if (a < 255) {
-      const invA = 255 - a;
-      r = Math.round((r * a + 255 * invA) / 255);
-      g = Math.round((g * a + 255 * invA) / 255);
-      b = Math.round((b * a + 255 * invA) / 255);
-    }
-    luminances[i] = ((r * 77 + g * 150 + b * 29) >> 8) & 0xff;
-  }
-  return luminances;
-}
-
-function decodeLuminanceCrop(
-  luminances: Uint8ClampedArray,
-  imgW: number,
-  imgH: number,
-  x: number,
-  y: number,
-  w: number,
-  h: number,
-  reader: QRCodeReader,
-  hints: Map<DecodeHintType, unknown>,
-): string | null {
-  if (w < 16 || h < 16) return null;
-  const source = new RGBLuminanceSource(luminances, w, h, imgW, imgH, x, y);
-  try {
-    const hybrid = new BinaryBitmap(new HybridBinarizer(source));
-    return reader.decode(hybrid, hints).getText().trim() || null;
-  } catch (err) {
-    if (!(err instanceof NotFoundException)) {
-      // Fall through to GlobalHistogramBinarizer for low-contrast or anti-aliased renders
-    }
-  }
-  try {
-    const global = new BinaryBitmap(new GlobalHistogramBinarizer(source));
-    return reader.decode(global, hints).getText().trim() || null;
-  } catch {
-    return null;
-  }
-}
-
-async function decodeCanvasMultiQr(canvas: HTMLCanvasElement): Promise<string[]> {
-  const ctx = canvas.getContext("2d", { willReadFrequently: true });
-  if (!ctx) return [];
-  const { width, height } = canvas;
-  if (width === 0 || height === 0) return [];
-
-  const found = new Set<string>();
-
-  if (typeof window !== "undefined" && "BarcodeDetector" in window) {
-    try {
-      const Detector = (window as unknown as { BarcodeDetector: BarcodeDetectorCtor })
-        .BarcodeDetector;
-      const detector = new Detector({ formats: ["qr_code"] });
-      const detected = await detector.detect(canvas);
-      for (const item of detected) {
-        const val = item.rawValue?.trim();
-        if (val) found.add(val);
-      }
-    } catch {
-      // Native BarcodeDetector unavailable or failed for this canvas; continue with ZXing
-    }
-  }
-
-  const rgba = ctx.getImageData(0, 0, width, height).data;
-  const luminances = rgbaToLuminances(rgba, width, height);
-  const reader = new QRCodeReader();
-  const hints = createQrHints();
-
-  const fullCode = decodeLuminanceCrop(luminances, width, height, 0, 0, width, height, reader, hints);
-  if (fullCode) found.add(fullCode);
-
-  // Scan overlapping grid tiles for multi-QR sheets (e.g. A4_4x10, A4_2x4) and large photos
-  if (width > 500 || height > 500) {
-    const grids: Array<[number, number]> = [
-      [2, 2],
-      [2, 4],
-      [4, 10],
-    ];
-    for (const [cols, rows] of grids) {
-      const cellW = Math.floor(width / cols);
-      const cellH = Math.floor(height / rows);
-      const padX = Math.floor(cellW * 0.18);
-      const padY = Math.floor(cellH * 0.18);
-      for (let r = 0; r < rows; r++) {
-        for (let c = 0; c < cols; c++) {
-          const x = Math.max(0, c * cellW - padX);
-          const y = Math.max(0, r * cellH - padY);
-          const w = Math.min(width - x, cellW + padX * 2);
-          const h = Math.min(height - y, cellH + padY * 2);
-          const code = decodeLuminanceCrop(
-            luminances,
-            width,
-            height,
-            x,
-            y,
-            w,
-            h,
-            reader,
-            hints,
-          );
-          if (code) found.add(code);
-        }
-      }
-    }
-  }
-
-  return Array.from(found);
-}
 
 async function copyText(text: string): Promise<boolean> {
   try {
@@ -209,9 +73,61 @@ export function DevQrScannerWidget() {
     }
 
     let cancelled = false;
+    let frameBusy = false;
     const reader = new BrowserQRCodeReader(createQrHints());
+    const frameCanvas = document.createElement("canvas");
     setPhase("scanning");
     setStatusText("Camera active — point at a QR code...");
+
+    const appendCameraCodes = (foundList: string[]) => {
+      const fresh = foundList.map((t) => t.trim()).filter((t) => t && !codesRef.current.includes(t));
+      if (fresh.length === 0) return;
+      const next = Array.from(new Set([...codesRef.current, ...fresh]));
+      codesRef.current = next;
+      setCodes(next);
+      void copyText(next.join("\n")).then((copied) => {
+        if (!cancelled) {
+          setCopiedIdx(copied ? "all" : null);
+          setPhase("success");
+          setStatusText(
+            copied
+              ? "QR decoded & copied to clipboard."
+              : "QR decoded (click Copy to copy manually).",
+          );
+        }
+      });
+    };
+
+    // Auxiliary frame pass applies CDP A1/A2 microtexture filtering and multi-QR decoding on camera video
+    const frameTimer = window.setInterval(() => {
+      if (cancelled || frameBusy) return;
+      const video = videoRef.current;
+      if (!video || video.readyState < 2 || video.videoWidth <= 0 || video.videoHeight <= 0) {
+        return;
+      }
+      frameBusy = true;
+      const maxFrameDim = 1280;
+      const scale =
+        Math.max(video.videoWidth, video.videoHeight) > maxFrameDim
+          ? maxFrameDim / Math.max(video.videoWidth, video.videoHeight)
+          : 1;
+      frameCanvas.width = Math.max(1, Math.round(video.videoWidth * scale));
+      frameCanvas.height = Math.max(1, Math.round(video.videoHeight * scale));
+      const ctx = frameCanvas.getContext("2d", { willReadFrequently: true });
+      if (!ctx) {
+        frameBusy = false;
+        return;
+      }
+      ctx.drawImage(video, 0, 0, frameCanvas.width, frameCanvas.height);
+      void decodeCanvasMultiQr(frameCanvas)
+        .then((found) => {
+          if (!cancelled && found.length > 0) appendCameraCodes(found);
+        })
+        .catch(() => {})
+        .finally(() => {
+          frameBusy = false;
+        });
+    }, 350);
 
     (async () => {
       try {
@@ -222,23 +138,7 @@ export function DevQrScannerWidget() {
           (result) => {
             if (cancelled || !result) return;
             const text = result.getText().trim();
-            if (!text) return;
-            if (!codesRef.current.includes(text)) {
-              const next = [...codesRef.current, text];
-              codesRef.current = next;
-              setCodes(next);
-              void copyText(next.join("\n")).then((copied) => {
-                if (!cancelled) {
-                  setCopiedIdx(copied ? "all" : null);
-                  setPhase("success");
-                  setStatusText(
-                    copied
-                      ? "QR decoded & copied to clipboard."
-                      : "QR decoded (click Copy to copy manually).",
-                  );
-                }
-              });
-            }
+            if (text) appendCameraCodes([text]);
           },
         );
         if (cancelled) {
@@ -258,6 +158,7 @@ export function DevQrScannerWidget() {
 
     return () => {
       cancelled = true;
+      window.clearInterval(frameTimer);
       controlsRef.current?.stop();
       controlsRef.current = null;
     };
@@ -298,7 +199,7 @@ export function DevQrScannerWidget() {
         img.onerror = () => reject(new Error("Failed to load image"));
         img.src = url;
       });
-      const maxDim = 2400;
+      const maxDim = 3000;
       const scale =
         Math.max(img.naturalWidth, img.naturalHeight) > maxDim
           ? maxDim / Math.max(img.naturalWidth, img.naturalHeight)
@@ -392,7 +293,7 @@ export function DevQrScannerWidget() {
           setStatusText(`Scanning PDF page ${pageNum} of ${doc.numPages}...`);
           const page = await doc.getPage(pageNum);
           const baseViewport = page.getViewport({ scale: 1 });
-          const scale = Math.max(2.2, Math.min(4, 1100 / Math.max(baseViewport.width, 1)));
+          const scale = computePdfRenderScale(baseViewport.width, baseViewport.height);
           const viewport = page.getViewport({ scale });
           const canvas = document.createElement("canvas");
           canvas.width = Math.ceil(viewport.width);
